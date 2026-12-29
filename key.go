@@ -1,4 +1,4 @@
-package agentui
+package mothxui
 
 import "strings"
 

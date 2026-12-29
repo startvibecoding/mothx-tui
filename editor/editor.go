@@ -6,9 +6,9 @@ import (
 
 	"github.com/rivo/uniseg"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 // SubmitMsg is returned when Enter submits the current input.
@@ -41,7 +41,7 @@ func New(width int) Model {
 	}
 }
 
-func (m Model) Init() agentui.Cmd { return nil }
+func (m Model) Init() mothxui.Cmd { return nil }
 func (m Model) Focus() Model      { m.focus = true; m.cursorOn = true; return m }
 func (m Model) Blur() Model       { m.focus = false; return m }
 func (m Model) Focused() bool     { return m.focus }
@@ -92,77 +92,77 @@ func (m Model) AtLastLine() bool {
 	return line >= buf.LineCount()-1
 }
 
-func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
+func (m Model) Update(msg mothxui.Msg) (Model, mothxui.Cmd) {
 	if !m.focus {
 		return m, nil
 	}
-	key, ok := msg.(agentui.KeyMsg)
+	key, ok := msg.(mothxui.KeyMsg)
 	if !ok {
 		return m, nil
 	}
 	return m.handleKey(key)
 }
 
-func (m Model) handleKey(msg agentui.KeyMsg) (Model, agentui.Cmd) {
-	if msg.Type == agentui.KeyEnter && msg.Alt {
+func (m Model) handleKey(msg mothxui.KeyMsg) (Model, mothxui.Cmd) {
+	if msg.Type == mothxui.KeyEnter && msg.Alt {
 		m = m.withBufferCopy()
 		m.buf.InsertNewline()
 		return m, nil
 	}
 	switch msg.Type {
-	case agentui.KeyEnter:
-		return m, func() agentui.Msg { return SubmitMsg{} }
-	case agentui.KeyCtrlJ:
+	case mothxui.KeyEnter:
+		return m, func() mothxui.Msg { return SubmitMsg{} }
+	case mothxui.KeyCtrlJ:
 		m = m.withBufferCopy()
 		m.buf.InsertNewline()
-	case agentui.KeyBackspace, agentui.KeyCtrlH:
+	case mothxui.KeyBackspace, mothxui.KeyCtrlH:
 		m = m.withBufferCopy()
 		m.buf.DeleteBack()
-	case agentui.KeyDelete:
+	case mothxui.KeyDelete:
 		m = m.withBufferCopy()
 		m.buf.DeleteForward()
-	case agentui.KeyLeft:
+	case mothxui.KeyLeft:
 		m = m.withBufferCopy()
 		if msg.Alt {
 			m.buf.MoveWordLeft()
 		} else {
 			m.buf.MoveLeft()
 		}
-	case agentui.KeyRight:
+	case mothxui.KeyRight:
 		m = m.withBufferCopy()
 		if msg.Alt {
 			m.buf.MoveWordRight()
 		} else {
 			m.buf.MoveRight()
 		}
-	case agentui.KeyCtrlLeft:
+	case mothxui.KeyCtrlLeft:
 		m = m.withBufferCopy()
 		m.buf.MoveWordLeft()
-	case agentui.KeyCtrlRight:
+	case mothxui.KeyCtrlRight:
 		m = m.withBufferCopy()
 		m.buf.MoveWordRight()
-	case agentui.KeyUp:
+	case mothxui.KeyUp:
 		m = m.withBufferCopy()
 		m.buf.MoveUp()
-	case agentui.KeyDown:
+	case mothxui.KeyDown:
 		m = m.withBufferCopy()
 		m.buf.MoveDown()
-	case agentui.KeyHome, agentui.KeyCtrlA:
+	case mothxui.KeyHome, mothxui.KeyCtrlA:
 		m = m.withBufferCopy()
 		m.buf.MoveHome()
-	case agentui.KeyEnd, agentui.KeyCtrlE:
+	case mothxui.KeyEnd, mothxui.KeyCtrlE:
 		m = m.withBufferCopy()
 		m.buf.MoveEnd()
-	case agentui.KeyCtrlK:
+	case mothxui.KeyCtrlK:
 		m = m.withBufferCopy()
 		m.buf.DeleteToLineEnd()
-	case agentui.KeyCtrlU:
+	case mothxui.KeyCtrlU:
 		m = m.withBufferCopy()
 		m.buf.DeleteToLineStart()
-	case agentui.KeyCtrlW:
+	case mothxui.KeyCtrlW:
 		m = m.withBufferCopy()
 		m.buf.DeleteWordBack()
-	case agentui.KeyRunes:
+	case mothxui.KeyRunes:
 		m = m.withBufferCopy()
 		for _, r := range msg.Runes {
 			if r == '\n' {
@@ -171,10 +171,10 @@ func (m Model) handleKey(msg agentui.KeyMsg) (Model, agentui.Cmd) {
 				m.buf.InsertRune(r)
 			}
 		}
-	case agentui.KeySpace:
+	case mothxui.KeySpace:
 		m = m.withBufferCopy()
 		m.buf.InsertRune(' ')
-	case agentui.KeyTab:
+	case mothxui.KeyTab:
 		m = m.withBufferCopy()
 		m.buf.InsertString("  ")
 	}

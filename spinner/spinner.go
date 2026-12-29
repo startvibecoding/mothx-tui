@@ -3,7 +3,7 @@ package spinner
 import (
 	"time"
 
-	"github.com/startvibecoding/agentui"
+	"github.com/startvibecoding/mothx-ui"
 )
 
 // TickMsg advances a spinner frame.
@@ -41,15 +41,15 @@ func (m Model) View() string {
 
 func (m Model) Running() bool { return m.running }
 
-func (m Model) Start() agentui.Cmd {
-	return func() agentui.Msg { return StartMsg{} }
+func (m Model) Start() mothxui.Cmd {
+	return func() mothxui.Msg { return StartMsg{} }
 }
 
-func (m Model) Stop() agentui.Cmd {
-	return func() agentui.Msg { return StopMsg{} }
+func (m Model) Stop() mothxui.Cmd {
+	return func() mothxui.Msg { return StopMsg{} }
 }
 
-func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
+func (m Model) Update(msg mothxui.Msg) (Model, mothxui.Cmd) {
 	switch msg.(type) {
 	case StartMsg:
 		m.running = true
@@ -66,6 +66,6 @@ func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
 	return m, nil
 }
 
-func (m Model) tick() agentui.Cmd {
-	return agentui.Tick(m.interval, func(t time.Time) agentui.Msg { return TickMsg(t) })
+func (m Model) tick() mothxui.Cmd {
+	return mothxui.Tick(m.interval, func(t time.Time) mothxui.Msg { return TickMsg(t) })
 }

@@ -3,8 +3,8 @@ package suggest
 import (
 	"strings"
 
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 // Item is one autocomplete suggestion.

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 func TestAssistantMarkdownEmphasisPreservesTextOrder(t *testing.T) {
@@ -214,7 +214,7 @@ func TestMinimalPopupOpensAndFitsWidth(t *testing.T) {
 	a.height = 18
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyCtrlO})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyCtrlO})
 	a = model.(*app)
 	if !a.popup.Open {
 		t.Fatal("popup should be open after Ctrl+O")
@@ -237,20 +237,20 @@ func TestMinimalPopupConsumesInputUntilClosed(t *testing.T) {
 	a := newApp()
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyCtrlO})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyCtrlO})
 	a = model.(*app)
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("hidden")})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("hidden")})
 	a = model.(*app)
 	if got := a.input.Value(); got != "" {
 		t.Fatalf("input while popup open = %q, want empty", got)
 	}
 
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyEsc})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyEsc})
 	a = model.(*app)
 	if a.popup.Open {
 		t.Fatal("popup should close after Esc")
 	}
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("visible")})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("visible")})
 	a = model.(*app)
 	if got := a.input.Value(); got != "visible" {
 		t.Fatalf("input after popup close = %q, want visible", got)
@@ -263,9 +263,9 @@ func TestMinimalSubmitShowsActiveTurnThenCommitPrintsAndClearsLiveView(t *testin
 	a.height = 20
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("scrollback check")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("scrollback check")})
 	a = model.(*app)
-	model, submitCmd := a.Update(agentui.KeyMsg{Type: agentui.KeyEnter})
+	model, submitCmd := a.Update(mothxui.KeyMsg{Type: mothxui.KeyEnter})
 	a = model.(*app)
 	if submitCmd == nil {
 		t.Fatal("enter should return submit command")
@@ -283,7 +283,7 @@ func TestMinimalSubmitShowsActiveTurnThenCommitPrintsAndClearsLiveView(t *testin
 		t.Fatalf("managed live view should not contain a fake printed-status block:\n%s", view)
 	}
 
-	model, printCmd := a.Update(agentui.KeyMsg{Type: agentui.KeyCtrlP})
+	model, printCmd := a.Update(mothxui.KeyMsg{Type: mothxui.KeyCtrlP})
 	a = model.(*app)
 	if printCmd == nil {
 		t.Fatal("Ctrl+P should return print command for active turn")
@@ -306,16 +306,16 @@ func TestMinimalCommitCommandPrintsActiveTurn(t *testing.T) {
 	a.height = 20
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("command commit")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("command commit")})
 	a = model.(*app)
-	model, submitCmd := a.Update(agentui.KeyMsg{Type: agentui.KeyEnter})
+	model, submitCmd := a.Update(mothxui.KeyMsg{Type: mothxui.KeyEnter})
 	a = model.(*app)
 	model, _ = a.Update(submitCmd())
 	a = model.(*app)
 
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/commit")})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/commit")})
 	a = model.(*app)
-	model, commitCmd := a.Update(agentui.KeyMsg{Type: agentui.KeyEnter})
+	model, commitCmd := a.Update(mothxui.KeyMsg{Type: mothxui.KeyEnter})
 	a = model.(*app)
 	if commitCmd == nil {
 		t.Fatal("enter should return submit command for /commit")
@@ -336,7 +336,7 @@ func TestMinimalSuggestionsShowForSlash(t *testing.T) {
 	a.height = 18
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/")})
 	a = model.(*app)
 	if !a.suggest.Visible() {
 		t.Fatal("suggestions should be visible after slash")
@@ -358,12 +358,12 @@ func TestMinimalSuggestionTabAppliesCommand(t *testing.T) {
 	a := newApp()
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/ma")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/ma")})
 	a = model.(*app)
 	if !a.suggest.Visible() {
 		t.Fatal("suggestions should be visible for /ma")
 	}
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyTab})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyTab})
 	a = model.(*app)
 	if got := a.input.Value(); got != "/markdown" {
 		t.Fatalf("input after Tab = %q, want /markdown", got)
@@ -374,9 +374,9 @@ func TestMinimalModeArgumentSuggestions(t *testing.T) {
 	a := newApp()
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/mo")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/mo")})
 	a = model.(*app)
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyTab})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyTab})
 	a = model.(*app)
 	if got := a.input.Value(); got != "/mode " {
 		t.Fatalf("input after command Tab = %q, want /mode ", got)
@@ -384,9 +384,9 @@ func TestMinimalModeArgumentSuggestions(t *testing.T) {
 	if !a.suggest.Visible() {
 		t.Fatal("mode argument suggestions should remain visible")
 	}
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyDown})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyDown})
 	a = model.(*app)
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyTab})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyTab})
 	a = model.(*app)
 	if got := a.input.Value(); got != "/mode agent" {
 		t.Fatalf("input after argument Tab = %q, want /mode agent", got)
@@ -397,12 +397,12 @@ func TestMinimalPopupHidesSuggestionsAndConsumesSuggestionKeys(t *testing.T) {
 	a := newApp()
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/")})
 	a = model.(*app)
 	if !a.suggest.Visible() {
 		t.Fatal("setup expected suggestions")
 	}
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyCtrlO})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyCtrlO})
 	a = model.(*app)
 	if !a.popup.Open {
 		t.Fatal("popup should be open")
@@ -410,7 +410,7 @@ func TestMinimalPopupHidesSuggestionsAndConsumesSuggestionKeys(t *testing.T) {
 	if a.suggest.Visible() {
 		t.Fatal("suggestions should hide while popup is open")
 	}
-	model, _ = a.Update(agentui.KeyMsg{Type: agentui.KeyTab})
+	model, _ = a.Update(mothxui.KeyMsg{Type: mothxui.KeyTab})
 	a = model.(*app)
 	if got := a.input.Value(); got != "/" {
 		t.Fatalf("popup should consume Tab without changing input, got %q", got)
@@ -421,9 +421,9 @@ func TestMinimalPopupCommandOpensPopup(t *testing.T) {
 	a := newApp()
 	a.rebuild()
 
-	model, _ := a.Update(agentui.KeyMsg{Type: agentui.KeyRunes, Runes: []rune("/popup")})
+	model, _ := a.Update(mothxui.KeyMsg{Type: mothxui.KeyRunes, Runes: []rune("/popup")})
 	a = model.(*app)
-	model, cmd := a.Update(agentui.KeyMsg{Type: agentui.KeyEnter})
+	model, cmd := a.Update(mothxui.KeyMsg{Type: mothxui.KeyEnter})
 	a = model.(*app)
 	if cmd == nil {
 		t.Fatal("enter should produce submit command")

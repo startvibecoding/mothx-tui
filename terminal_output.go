@@ -1,6 +1,6 @@
 //go:build !windows
 
-package agentui
+package mothxui
 
 import "os"
 

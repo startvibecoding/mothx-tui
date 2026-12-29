@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 // Color is an ANSI 256-color value expressed as a decimal string.
@@ -13,7 +13,7 @@ type Color string
 
 // Position is a small compatibility type used by layout helpers.
 //
-// The constants intentionally stay small because AgentUI only needs the
+// The constants intentionally stay small because MothX UI only needs the
 // alignment values used by code-agent layouts today.
 type Position = string
 

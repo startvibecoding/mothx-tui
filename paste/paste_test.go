@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/startvibecoding/agentui"
+	"github.com/startvibecoding/mothx-ui"
 )
 
 func TestManagerInsertExpandLargePaste(t *testing.T) {
@@ -46,10 +46,10 @@ func TestManagerInsertLargeCharPaste(t *testing.T) {
 }
 
 func TestCoalesceSplitPaste(t *testing.T) {
-	keys := []agentui.KeyMsg{
-		{Type: agentui.KeyRunes, Runes: []rune("one")},
-		{Type: agentui.KeyEnter},
-		{Type: agentui.KeyRunes, Runes: []rune("two")},
+	keys := []mothxui.KeyMsg{
+		{Type: mothxui.KeyRunes, Runes: []rune("one")},
+		{Type: mothxui.KeyEnter},
+		{Type: mothxui.KeyRunes, Runes: []rune("two")},
 	}
 	got, ok := CoalesceSplit(keys)
 	if !ok || got != "one\ntwo" {
@@ -58,10 +58,10 @@ func TestCoalesceSplitPaste(t *testing.T) {
 }
 
 func TestCoalesceSplitPasteCtrlJ(t *testing.T) {
-	keys := []agentui.KeyMsg{
-		{Type: agentui.KeyRunes, Runes: []rune("one")},
-		{Type: agentui.KeyCtrlJ},
-		{Type: agentui.KeyRunes, Runes: []rune("two")},
+	keys := []mothxui.KeyMsg{
+		{Type: mothxui.KeyRunes, Runes: []rune("one")},
+		{Type: mothxui.KeyCtrlJ},
+		{Type: mothxui.KeyRunes, Runes: []rune("two")},
 	}
 	got, ok := CoalesceSplit(keys)
 	if !ok || got != "one\ntwo" {
@@ -70,18 +70,18 @@ func TestCoalesceSplitPasteCtrlJ(t *testing.T) {
 }
 
 func TestCoalesceSplitPasteNormalizesRunesLineEndings(t *testing.T) {
-	got, ok := CoalesceSplit([]agentui.KeyMsg{{Type: agentui.KeyRunes, Runes: []rune("one\r\ntwo\rthree")}})
+	got, ok := CoalesceSplit([]mothxui.KeyMsg{{Type: mothxui.KeyRunes, Runes: []rune("one\r\ntwo\rthree")}})
 	if !ok || got != "one\ntwo\nthree" {
 		t.Fatalf("CoalesceSplit = %q, %v", got, ok)
 	}
 }
 
 func TestCoalesceSplitPasteIncludesSpacesAfterNewline(t *testing.T) {
-	keys := []agentui.KeyMsg{
-		{Type: agentui.KeyRunes, Runes: []rune("one")},
-		{Type: agentui.KeyEnter},
-		{Type: agentui.KeySpace},
-		{Type: agentui.KeyRunes, Runes: []rune("two")},
+	keys := []mothxui.KeyMsg{
+		{Type: mothxui.KeyRunes, Runes: []rune("one")},
+		{Type: mothxui.KeyEnter},
+		{Type: mothxui.KeySpace},
+		{Type: mothxui.KeyRunes, Runes: []rune("two")},
 	}
 	got, ok := CoalesceSplit(keys)
 	if !ok || got != "one\n two" {
@@ -90,23 +90,23 @@ func TestCoalesceSplitPasteIncludesSpacesAfterNewline(t *testing.T) {
 }
 
 func TestCoalesceSplitRejectsOrdinaryTyping(t *testing.T) {
-	_, ok := CoalesceSplit([]agentui.KeyMsg{{Type: agentui.KeyRunes, Runes: []rune("abc")}})
+	_, ok := CoalesceSplit([]mothxui.KeyMsg{{Type: mothxui.KeyRunes, Runes: []rune("abc")}})
 	if ok {
 		t.Fatal("ordinary typing should not coalesce")
 	}
 }
 
 func TestCoalesceSplitRejectsAltEnterAndNavigation(t *testing.T) {
-	tests := [][]agentui.KeyMsg{
+	tests := [][]mothxui.KeyMsg{
 		{
-			{Type: agentui.KeyRunes, Runes: []rune("one")},
-			{Type: agentui.KeyEnter, Alt: true},
-			{Type: agentui.KeyRunes, Runes: []rune("two")},
+			{Type: mothxui.KeyRunes, Runes: []rune("one")},
+			{Type: mothxui.KeyEnter, Alt: true},
+			{Type: mothxui.KeyRunes, Runes: []rune("two")},
 		},
 		{
-			{Type: agentui.KeyRunes, Runes: []rune("one")},
-			{Type: agentui.KeyEnter},
-			{Type: agentui.KeyUp},
+			{Type: mothxui.KeyRunes, Runes: []rune("one")},
+			{Type: mothxui.KeyEnter},
+			{Type: mothxui.KeyUp},
 		},
 	}
 	for _, keys := range tests {
@@ -117,36 +117,36 @@ func TestCoalesceSplitRejectsAltEnterAndNavigation(t *testing.T) {
 }
 
 func TestHasLineBreakMatchesPasteSemantics(t *testing.T) {
-	if !HasLineBreak([]agentui.KeyMsg{{Type: agentui.KeyRunes, Runes: []rune("one\ntwo")}}) {
+	if !HasLineBreak([]mothxui.KeyMsg{{Type: mothxui.KeyRunes, Runes: []rune("one\ntwo")}}) {
 		t.Fatal("KeyRunes newline should count as line break")
 	}
-	if !HasLineBreak([]agentui.KeyMsg{{Type: agentui.KeyCtrlJ}}) {
+	if !HasLineBreak([]mothxui.KeyMsg{{Type: mothxui.KeyCtrlJ}}) {
 		t.Fatal("Ctrl+J should count as line break")
 	}
-	if HasLineBreak([]agentui.KeyMsg{{Type: agentui.KeyEnter, Alt: true}}) {
+	if HasLineBreak([]mothxui.KeyMsg{{Type: mothxui.KeyEnter, Alt: true}}) {
 		t.Fatal("Alt+Enter should not count as split paste line break")
 	}
 }
 
 func TestSplitPasteIdleDelayExtendsMultilineCandidates(t *testing.T) {
-	keys := []agentui.KeyMsg{
-		{Type: agentui.KeyRunes, Runes: []rune("one")},
-		{Type: agentui.KeyEnter},
+	keys := []mothxui.KeyMsg{
+		{Type: mothxui.KeyRunes, Runes: []rune("one")},
+		{Type: mothxui.KeyEnter},
 	}
 	got := SplitPasteIdleDelay(keys, time.Millisecond, 120*time.Millisecond)
 	if got != 120*time.Millisecond {
 		t.Fatalf("SplitPasteIdleDelay = %s, want 120ms", got)
 	}
-	ordinary := SplitPasteIdleDelay([]agentui.KeyMsg{{Type: agentui.KeyRunes, Runes: []rune("one")}}, time.Millisecond, 120*time.Millisecond)
+	ordinary := SplitPasteIdleDelay([]mothxui.KeyMsg{{Type: mothxui.KeyRunes, Runes: []rune("one")}}, time.Millisecond, 120*time.Millisecond)
 	if ordinary != time.Millisecond {
 		t.Fatalf("ordinary idle delay = %s, want 1ms", ordinary)
 	}
 }
 
 func TestSplitPasteIdleWaitsPastNormalIdleWindow(t *testing.T) {
-	keys := []agentui.KeyMsg{
-		{Type: agentui.KeyRunes, Runes: []rune("one")},
-		{Type: agentui.KeyEnter},
+	keys := []mothxui.KeyMsg{
+		{Type: mothxui.KeyRunes, Runes: []rune("one")},
+		{Type: mothxui.KeyEnter},
 	}
 	last := time.Now()
 	if SplitPasteIdle(keys, last, last.Add(2*time.Millisecond), time.Millisecond, 120*time.Millisecond) {

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 func TestViewportFollowBottomAndScroll(t *testing.T) {
@@ -14,14 +14,14 @@ func TestViewportFollowBottomAndScroll(t *testing.T) {
 	if !strings.Contains(m.View(), "3") || !strings.Contains(m.View(), "4") {
 		t.Fatalf("view should follow bottom:\n%s", m.View())
 	}
-	m, _ = m.Update(agentui.KeyMsg{Type: agentui.KeyPgUp})
+	m, _ = m.Update(mothxui.KeyMsg{Type: mothxui.KeyPgUp})
 	if m.AtBottom() {
 		t.Fatal("after PgUp viewport should not be at bottom")
 	}
 	if !strings.Contains(m.View(), "1") {
 		t.Fatalf("view should show top after PgUp:\n%s", m.View())
 	}
-	m, _ = m.Update(agentui.KeyMsg{Type: agentui.KeyEnd})
+	m, _ = m.Update(mothxui.KeyMsg{Type: mothxui.KeyEnd})
 	if !m.AtBottom() {
 		t.Fatal("End should return to bottom")
 	}
@@ -104,7 +104,7 @@ func TestViewportAppendItemAutoFollowsBottom(t *testing.T) {
 
 func TestViewportAppendItemPreservesScrolledPosition(t *testing.T) {
 	m := New(8, 3).SetItems([]string{"one", "two", "three", "four"})
-	m, _ = m.Update(agentui.KeyMsg{Type: agentui.KeyPgUp})
+	m, _ = m.Update(mothxui.KeyMsg{Type: mothxui.KeyPgUp})
 	before := m.Offset()
 	m = m.AppendItem("five")
 	if m.AtBottom() {
@@ -122,11 +122,11 @@ func TestViewportAppendItemPreservesScrolledPosition(t *testing.T) {
 func TestViewportMouseWheelScrollsItemContent(t *testing.T) {
 	m := New(8, 3).SetItems([]string{"one", "two", "three", "four"})
 	m.GotoTop()
-	m, _ = m.Update(agentui.MouseMsg{Action: agentui.MouseActionPress, Button: agentui.MouseButtonWheelDown})
+	m, _ = m.Update(mothxui.MouseMsg{Action: mothxui.MouseActionPress, Button: mothxui.MouseButtonWheelDown})
 	if m.Offset() == 0 {
 		t.Fatal("mouse wheel down should increase offset")
 	}
-	m, _ = m.Update(agentui.MouseMsg{Action: agentui.MouseActionPress, Button: agentui.MouseButtonWheelUp})
+	m, _ = m.Update(mothxui.MouseMsg{Action: mothxui.MouseActionPress, Button: mothxui.MouseButtonWheelUp})
 	if got := m.Offset(); got != 0 {
 		t.Fatalf("mouse wheel up offset = %d, want 0", got)
 	}
@@ -135,7 +135,7 @@ func TestViewportMouseWheelScrollsItemContent(t *testing.T) {
 func TestViewportSetSizeClampsOffset(t *testing.T) {
 	m := New(8, 2).SetItems([]string{"one", "two", "three", "four"})
 	m.GotoTop()
-	m, _ = m.Update(agentui.KeyMsg{Type: agentui.KeyPgDown})
+	m, _ = m.Update(mothxui.KeyMsg{Type: mothxui.KeyPgDown})
 	if m.Offset() == 0 {
 		t.Fatal("setup expected non-zero offset")
 	}

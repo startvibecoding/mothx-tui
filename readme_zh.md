@@ -1,19 +1,19 @@
-# agentui
+# MothX UI
 
 [English](README.md)
 
-`agentui` 是一个面向代码智能体终端界面的轻量 Go TUI 工具库。它提供类似
+MothX UI 是一个面向代码智能体终端界面的轻量 Go TUI 工具库。它提供类似
 Bubble Tea 的运行时、ANSI 宽度/布局工具，以及一组适合聊天、执行日志、命令
 输入、弹窗和自动提示的组件；应用侧不需要依赖 Bubble Tea 或 Lip Gloss。
 
-模块路径：
+安装模块后，在 Go 代码中使用根包名 `mothxui`。
 
 ```sh
-go get github.com/startvibecoding/agentui
+go get github.com/startvibecoding/mothx-ui
 ```
 
 `renderutil` 包和 minimal 示例使用
-`github.com/startvibecoding/GoStreamingMarkdown` 以及 agentui 内部 ANSI
+`github.com/startvibecoding/GoStreamingMarkdown` 以及 MothX UI 内部 ANSI
 helper，用于对齐 vibecoding TUI 当前的 Markdown 渲染和 ANSI 折行路径。
 
 ## 功能
@@ -38,9 +38,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/editor"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/editor"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 type app struct {
@@ -51,19 +51,19 @@ type app struct {
 func newApp() *app {
 	return &app{
 		input: editor.New(80).SetPlaceholder("Type a message..."),
-		lines: []string{"agentui demo"},
+		lines: []string{"MothX UI demo"},
 	}
 }
 
-func (a *app) Init() agentui.Cmd { return nil }
+func (a *app) Init() mothxui.Cmd { return nil }
 
-func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
+func (a *app) Update(msg mothxui.Msg) (mothxui.Model, mothxui.Cmd) {
 	switch msg := msg.(type) {
-	case agentui.KeyMsg:
-		if msg.Type == agentui.KeyCtrlC {
-			return a, agentui.Quit
+	case mothxui.KeyMsg:
+		if msg.Type == mothxui.KeyCtrlC {
+			return a, mothxui.Quit
 		}
-		var cmd agentui.Cmd
+		var cmd mothxui.Cmd
 		a.input, cmd = a.input.Update(msg)
 		return a, cmd
 	case editor.SubmitMsg:
@@ -78,12 +78,12 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 }
 
 func (a *app) View() string {
-	header := style.New().Foreground(style.Color("86")).Bold(true).Render("agentui")
+	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI")
 	return style.JoinVertical(header, strings.Join(a.lines, "\n"), a.input.View())
 }
 
 func main() {
-	if _, err := agentui.NewProgram(newApp()).Run(); err != nil {
+	if _, err := mothxui.NewProgram(newApp()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -101,12 +101,12 @@ minimal 示例包含带边框输入框、slash 命令自动提示、Markdown 渲
 
 ## 运行时模型
 
-应用实现 `agentui.Model`：
+应用实现 `mothxui.Model`：
 
 ```go
 type Model interface {
-	Init() agentui.Cmd
-	Update(agentui.Msg) (agentui.Model, agentui.Cmd)
+	Init() mothxui.Cmd
+	Update(mothxui.Msg) (mothxui.Model, mothxui.Cmd)
 	View() string
 }
 ```
@@ -116,33 +116,33 @@ type Model interface {
 
 常用命令：
 
-- `agentui.Batch(cmds...)`：并发运行多个命令。
-- `agentui.Sequence(cmds...)`：按顺序运行多个命令，并保持消息顺序。
-- `agentui.Tick(d, fn)`：延迟发送消息。
-- `agentui.Print(text)` 和 `agentui.Println(text)`：把已完成内容写到
+- `mothxui.Batch(cmds...)`：并发运行多个命令。
+- `mothxui.Sequence(cmds...)`：按顺序运行多个命令，并保持消息顺序。
+- `mothxui.Tick(d, fn)`：延迟发送消息。
+- `mothxui.Print(text)` 和 `mothxui.Println(text)`：把已完成内容写到
   managed render tree 之外，让它进入终端原生 scrollback。
-- `agentui.Repaint`：不调用 `Update`，只触发重新渲染。
-- `agentui.Quit`：退出程序。
+- `mothxui.Repaint`：不调用 `Update`，只触发重新渲染。
+- `mothxui.Quit`：退出程序。
 
 常用程序选项：
 
-- `agentui.WithInput(r)` 和 `agentui.WithOutput(w)`：用于测试或嵌入场景。
-- `agentui.WithOwnedInput(r)` 让 Run 在退出时关闭输入流。自定义输入流的 Close 需能唤醒阻塞的 Read。
-- `agentui.WithInputTTY()`：当 input 是 `*os.File` 时请求 raw input。
-- `agentui.WithReportFocus()`：启用 focus report。
-- `agentui.WithMouse()`：启用 SGR mouse tracking。
-- `agentui.WithAltScreen()`：使用终端 alternate screen。
-- `agentui.WithLiveHeight(h)`：在测试或嵌入渲染里限制 normal-screen live
+- `mothxui.WithInput(r)` 和 `mothxui.WithOutput(w)`：用于测试或嵌入场景。
+- `mothxui.WithOwnedInput(r)` 让 Run 在退出时关闭输入流。自定义输入流的 Close 需能唤醒阻塞的 Read。
+- `mothxui.WithInputTTY()`：当 input 是 `*os.File` 时请求 raw input。
+- `mothxui.WithReportFocus()`：启用 focus report。
+- `mothxui.WithMouse()`：启用 SGR mouse tracking。
+- `mothxui.WithAltScreen()`：使用终端 alternate screen。
+- `mothxui.WithLiveHeight(h)`：在测试或嵌入渲染里限制 normal-screen live
   层高度；超出的顶部行会写入终端原生 scrollback。
-- `agentui.WithoutBracketedPaste()`：关闭 bracketed paste。
-- `agentui.WithEscTimeout(d)`：调整单独 Escape 键的判定等待时间。
-- `agentui.WithoutRenderer()`：关闭自动渲染，手动驱动运行时。
+- `mothxui.WithoutBracketedPaste()`：关闭 bracketed paste。
+- `mothxui.WithEscTimeout(d)`：调整单独 Escape 键的判定等待时间。
+- `mothxui.WithoutRenderer()`：关闭自动渲染，手动驱动运行时。
 
 ## 包说明
 
 | 包 | 用途 |
 | --- | --- |
-| `agentui` | 运行时、命令、程序选项、键盘/鼠标/窗口消息。 |
+| `mothxui` | 运行时、命令、程序选项、键盘/鼠标/窗口消息。 |
 | `ansi` | ANSI 感知的宽度、折行、去 ANSI 和截断。 |
 | `renderutil` | Markdown 渲染和 vibecoding 兼容的 ANSI 折行。 |
 | `style` | 小型终端样式和布局工具。 |
@@ -229,11 +229,11 @@ alternate screen 时不会写入终端原生 scrollback。
 如果有明确已完成的 block，也仍然可以返回 `Print` 或 `Println`：
 
 ```go
-func (a *app) completeTurn(user, assistant string) agentui.Cmd {
+func (a *app) completeTurn(user, assistant string) mothxui.Cmd {
 	a.live = "" // 从 managed view 移除已完成内容
-	return agentui.Sequence(
-		agentui.Println("You: "+user),
-		agentui.Println("Assistant: "+assistant),
+	return mothxui.Sequence(
+		mothxui.Println("You: "+user),
+		mothxui.Println("Assistant: "+assistant),
 	)
 }
 ```
@@ -261,9 +261,9 @@ make run     # 运行 examples/minimal
 
 TUI 逻辑建议优先写 model 级单元测试：
 
-- 向 `Update` 发送 `agentui.KeyMsg`、`agentui.MouseMsg`、`agentui.WindowSizeMsg`。
+- 向 `Update` 发送 `mothxui.KeyMsg`、`mothxui.MouseMsg`、`mothxui.WindowSizeMsg`。
 - 检查组件状态，并对 `View()` 做 ANSI strip 后断言。
-- 用 `agentui.ParseInput` 测试终端字节序列。
+- 用 `mothxui.ParseInput` 测试终端字节序列。
 - 当 Markdown/ANSI 样式很重要时，用语义方式检查样式作用域。
 
 `examples/minimal` 的测试覆盖了 Markdown 顺序、inline emphasis、输入框宽
@@ -272,7 +272,7 @@ TUI 逻辑建议优先写 model 级单元测试：
 ## 平台支持
 
 - Linux、macOS、FreeBSD、NetBSD 和 OpenBSD 使用 `x/term` 设置原始输入和读取窗口尺寸，通过 `SIGWINCH` 接收缩放事件。退出时会唤醒等待输入的轮询。
-- Windows 现代控制台支持原始 VT 输入和 ANSI 输出。AgentUI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
+- Windows 现代控制台支持原始 VT 输入和 ANSI 输出。MothX UI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
 
 可在类 Unix 主机上运行 `make cross` 编译检查上述目标。
 
@@ -282,7 +282,7 @@ TUI 逻辑建议优先写 model 级单元测试：
 式固定版本：
 
 ```sh
-go get github.com/startvibecoding/agentui@latest
+go get github.com/startvibecoding/mothx-ui@latest
 ```
 
 在稳定 `v1` tag 之前，升级前建议先查看变更记录或 diff。

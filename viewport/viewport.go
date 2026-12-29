@@ -3,9 +3,9 @@ package viewport
 import (
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 const mouseWheelScrollLines = 3
@@ -119,31 +119,31 @@ func (m Model) SetStyle(s style.Style) Model {
 	return m
 }
 
-func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
+func (m Model) Update(msg mothxui.Msg) (Model, mothxui.Cmd) {
 	switch msg := msg.(type) {
-	case agentui.KeyMsg:
+	case mothxui.KeyMsg:
 		switch msg.Type {
-		case agentui.KeyPgUp:
+		case mothxui.KeyPgUp:
 			m.PageUp()
-		case agentui.KeyPgDown:
+		case mothxui.KeyPgDown:
 			m.PageDown()
-		case agentui.KeyUp:
+		case mothxui.KeyUp:
 			m.scroll(-mouseWheelScrollLines)
-		case agentui.KeyDown:
+		case mothxui.KeyDown:
 			m.scroll(mouseWheelScrollLines)
-		case agentui.KeyHome:
+		case mothxui.KeyHome:
 			m.GotoTop()
-		case agentui.KeyEnd:
+		case mothxui.KeyEnd:
 			m.GotoBottom()
 		}
-	case agentui.MouseMsg:
-		if msg.Action != agentui.MouseActionPress {
+	case mothxui.MouseMsg:
+		if msg.Action != mothxui.MouseActionPress {
 			break
 		}
 		switch msg.Button {
-		case agentui.MouseButtonWheelUp:
+		case mothxui.MouseButtonWheelUp:
 			m.scroll(-mouseWheelScrollLines)
-		case agentui.MouseButtonWheelDown:
+		case mothxui.MouseButtonWheelDown:
 			m.scroll(mouseWheelScrollLines)
 		}
 	}

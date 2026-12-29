@@ -4,7 +4,7 @@ import (
 	"strings"
 
 	"github.com/startvibecoding/GoStreamingMarkdown/gsm"
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 const (

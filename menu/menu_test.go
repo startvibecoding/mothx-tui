@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/agentui"
+	"github.com/startvibecoding/mothx-ui"
 )
 
 func TestMenuMoveAndClose(t *testing.T) {
 	m := New("Models", 50)
 	m.Items = []Item{{Title: "a"}, {Title: "b"}, {Title: "c"}}
-	m, handled := m.Update(agentui.KeyMsg{Type: agentui.KeyDown})
+	m, handled := m.Update(mothxui.KeyMsg{Type: mothxui.KeyDown})
 	if !handled || m.Cursor != 1 {
 		t.Fatalf("cursor = %d handled=%v", m.Cursor, handled)
 	}
@@ -18,7 +18,7 @@ func TestMenuMoveAndClose(t *testing.T) {
 	if !ok || selected.Title != "b" {
 		t.Fatalf("selected = %#v ok=%v", selected, ok)
 	}
-	m, handled = m.Update(agentui.KeyMsg{Type: agentui.KeyEsc})
+	m, handled = m.Update(mothxui.KeyMsg{Type: mothxui.KeyEsc})
 	if !handled || m.Open {
 		t.Fatalf("menu should close")
 	}

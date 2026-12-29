@@ -1,6 +1,6 @@
 //go:build !linux && !darwin && !freebsd && !netbsd && !openbsd && !windows
 
-package agentui
+package mothxui
 
 import "os"
 

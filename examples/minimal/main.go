@@ -6,16 +6,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/editor"
-	"github.com/startvibecoding/agentui/history"
-	"github.com/startvibecoding/agentui/overlay"
-	"github.com/startvibecoding/agentui/paste"
-	"github.com/startvibecoding/agentui/renderutil"
-	"github.com/startvibecoding/agentui/style"
-	"github.com/startvibecoding/agentui/suggest"
-	"github.com/startvibecoding/agentui/viewport"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/editor"
+	"github.com/startvibecoding/mothx-ui/history"
+	"github.com/startvibecoding/mothx-ui/overlay"
+	"github.com/startvibecoding/mothx-ui/paste"
+	"github.com/startvibecoding/mothx-ui/renderutil"
+	"github.com/startvibecoding/mothx-ui/style"
+	"github.com/startvibecoding/mothx-ui/suggest"
+	"github.com/startvibecoding/mothx-ui/viewport"
 )
 
 type app struct {
@@ -51,7 +51,7 @@ func newApp() *app {
 		history: history.New(200),
 		pastes:  paste.Default(),
 		messages: []string{
-			style.New().Foreground(style.Color("86")).Bold(true).Render("agentui minimal demo"),
+			style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI minimal demo"),
 			style.New().Foreground(style.Color("240")).Render("Completed turns print to terminal scrollback. The managed view keeps only active content."),
 			style.New().Foreground(style.Color("240")).Render("Enter starts a live turn. Ctrl+P or /commit prints it to scrollback. Ctrl+C quits."),
 		},
@@ -64,14 +64,14 @@ func newApp() *app {
 	return a
 }
 
-func (a *app) Init() agentui.Cmd {
+func (a *app) Init() mothxui.Cmd {
 	a.rebuild()
 	return nil
 }
 
-func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
+func (a *app) Update(msg mothxui.Msg) (mothxui.Model, mothxui.Cmd) {
 	switch msg := msg.(type) {
-	case agentui.WindowSizeMsg:
+	case mothxui.WindowSizeMsg:
 		a.width = msg.Width
 		a.height = msg.Height
 		a.input = a.input.SetWidth(msg.Width)
@@ -83,9 +83,9 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 		a.refreshPopup()
 		a.rebuild()
 		return a, nil
-	case agentui.KeyMsg:
-		if msg.Type == agentui.KeyCtrlC {
-			return a, agentui.Quit
+	case mothxui.KeyMsg:
+		if msg.Type == mothxui.KeyCtrlC {
+			return a, mothxui.Quit
 		}
 		if a.popup.Open {
 			var handled bool
@@ -96,34 +96,34 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 			return a, nil
 		}
 		switch msg.Type {
-		case agentui.KeyCtrlO:
+		case mothxui.KeyCtrlO:
 			if a.popup.Open {
 				a.popup.Open = false
 			} else {
 				a.openPopup()
 			}
 			return a, nil
-		case agentui.KeyCtrlP:
+		case mothxui.KeyCtrlP:
 			cmd := a.commitLiveTurns()
 			a.rebuild()
 			return a, cmd
-		case agentui.KeyUp:
+		case mothxui.KeyUp:
 			if a.suggest.Visible() {
 				a.suggest = a.suggest.CursorUp()
 				return a, nil
 			}
-		case agentui.KeyDown:
+		case mothxui.KeyDown:
 			if a.suggest.Visible() {
 				a.suggest = a.suggest.CursorDown()
 				return a, nil
 			}
-		case agentui.KeyTab:
+		case mothxui.KeyTab:
 			if a.applySelectedSuggestion() {
 				return a, nil
 			}
 		}
 		switch msg.Type {
-		case agentui.KeyUp:
+		case mothxui.KeyUp:
 			if a.input.AtFirstLine() {
 				nextHistory, value, ok := a.history.Prev(a.input.Value())
 				if ok {
@@ -132,7 +132,7 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 					return a, nil
 				}
 			}
-		case agentui.KeyDown:
+		case mothxui.KeyDown:
 			if a.input.AtLastLine() {
 				nextHistory, value, ok := a.history.Next(a.input.Value())
 				if ok {
@@ -141,14 +141,14 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 					return a, nil
 				}
 			}
-		case agentui.KeyRunes:
+		case mothxui.KeyRunes:
 			if msg.Paste {
 				a.input = a.input.InsertString(a.pastes.Insert(string(msg.Runes)))
 				a.updateSuggestions()
 				return a, nil
 			}
 		}
-		var cmd agentui.Cmd
+		var cmd mothxui.Cmd
 		a.input, cmd = a.input.Update(msg)
 		a.updateSuggestions()
 		return a, cmd
@@ -356,7 +356,7 @@ func (a *app) appendLiveTurn(text string) {
 	})
 }
 
-func (a *app) commitLiveTurns() agentui.Cmd {
+func (a *app) commitLiveTurns() mothxui.Cmd {
 	if len(a.turns) == 0 {
 		return nil
 	}
@@ -365,7 +365,7 @@ func (a *app) commitLiveTurns() agentui.Cmd {
 		blocks = append(blocks, a.renderTurn(turn))
 	}
 	a.turns = nil
-	return agentui.Println(strings.Join(blocks, "\n\n"))
+	return mothxui.Println(strings.Join(blocks, "\n\n"))
 }
 
 func (a *app) renderCompletedAssistantMessage(raw string) string {
@@ -479,7 +479,7 @@ func echoMarkdown(text string) string {
 }
 
 func main() {
-	p := agentui.NewProgram(newApp(), agentui.WithReportFocus())
+	p := mothxui.NewProgram(newApp(), mothxui.WithReportFocus())
 	if _, err := p.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

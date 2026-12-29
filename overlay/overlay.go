@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 // Model is a fixed-height scrollable overlay for details, stats, and side
@@ -47,46 +47,46 @@ func (m Model) SetLines(lines []string) Model {
 	return m
 }
 
-func (m Model) Update(msg agentui.Msg) (Model, bool) {
+func (m Model) Update(msg mothxui.Msg) (Model, bool) {
 	if !m.Open {
 		return m, false
 	}
 	switch msg := msg.(type) {
-	case agentui.KeyMsg:
+	case mothxui.KeyMsg:
 		switch {
-		case msg.Type == agentui.KeyEsc || msg.Type == agentui.KeyCtrlO || msg.MatchesRunes("q"):
+		case msg.Type == mothxui.KeyEsc || msg.Type == mothxui.KeyCtrlO || msg.MatchesRunes("q"):
 			m.Open = false
 			return m, true
-		case msg.Type == agentui.KeyUp:
+		case msg.Type == mothxui.KeyUp:
 			m.Scroll(-1)
 			return m, true
-		case msg.Type == agentui.KeyDown:
+		case msg.Type == mothxui.KeyDown:
 			m.Scroll(1)
 			return m, true
-		case msg.Type == agentui.KeyPgUp:
+		case msg.Type == mothxui.KeyPgUp:
 			m.Scroll(-m.pageSize())
 			return m, true
-		case msg.Type == agentui.KeyPgDown:
+		case msg.Type == mothxui.KeyPgDown:
 			m.Scroll(m.pageSize())
 			return m, true
-		case msg.Type == agentui.KeyHome:
+		case msg.Type == mothxui.KeyHome:
 			m.Offset = 0
 			m.PinnedBottom = false
 			return m, true
-		case msg.Type == agentui.KeyEnd:
+		case msg.Type == mothxui.KeyEnd:
 			m.Offset = m.maxOffset()
 			m.PinnedBottom = true
 			return m, true
 		}
-	case agentui.MouseMsg:
-		if msg.Action != agentui.MouseActionPress {
+	case mothxui.MouseMsg:
+		if msg.Action != mothxui.MouseActionPress {
 			return m, false
 		}
 		switch msg.Button {
-		case agentui.MouseButtonWheelUp:
+		case mothxui.MouseButtonWheelUp:
 			m.Scroll(-3)
 			return m, true
-		case agentui.MouseButtonWheelDown:
+		case mothxui.MouseButtonWheelDown:
 			m.Scroll(3)
 			return m, true
 		}

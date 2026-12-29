@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 // Item is one selectable menu row.
@@ -70,17 +70,17 @@ func (m Model) Selected() (Item, bool) {
 	return m.Items[m.Cursor], true
 }
 
-func (m Model) Update(msg agentui.Msg) (Model, bool) {
-	key, ok := msg.(agentui.KeyMsg)
+func (m Model) Update(msg mothxui.Msg) (Model, bool) {
+	key, ok := msg.(mothxui.KeyMsg)
 	if !ok || !m.Open {
 		return m, false
 	}
 	switch key.Type {
-	case agentui.KeyUp:
+	case mothxui.KeyUp:
 		return m.Move(-1), true
-	case agentui.KeyDown:
+	case mothxui.KeyDown:
 		return m.Move(1), true
-	case agentui.KeyEsc:
+	case mothxui.KeyEsc:
 		m.Open = false
 		return m, true
 	}

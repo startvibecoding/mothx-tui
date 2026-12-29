@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 func TestSuggestFilterAndSelection(t *testing.T) {

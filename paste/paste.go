@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/startvibecoding/agentui"
+	"github.com/startvibecoding/mothx-ui"
 )
 
 const (
@@ -104,15 +104,15 @@ func Normalize(text string) string {
 }
 
 // HasLineBreak reports whether key messages contain a logical newline.
-func HasLineBreak(keys []agentui.KeyMsg) bool {
+func HasLineBreak(keys []mothxui.KeyMsg) bool {
 	for _, key := range keys {
 		switch key.Type {
-		case agentui.KeyEnter, agentui.KeyCtrlJ:
-			if key.Type == agentui.KeyEnter && key.Alt {
+		case mothxui.KeyEnter, mothxui.KeyCtrlJ:
+			if key.Type == mothxui.KeyEnter && key.Alt {
 				continue
 			}
 			return true
-		case agentui.KeyRunes:
+		case mothxui.KeyRunes:
 			if strings.ContainsAny(string(key.Runes), "\r\n") {
 				return true
 			}
@@ -123,7 +123,7 @@ func HasLineBreak(keys []agentui.KeyMsg) bool {
 
 // SplitPasteIdleDelay returns the quiet period required before queued input
 // should be flushed. Multiline paste candidates get at least pasteDelay.
-func SplitPasteIdleDelay(keys []agentui.KeyMsg, normalDelay, pasteDelay time.Duration) time.Duration {
+func SplitPasteIdleDelay(keys []mothxui.KeyMsg, normalDelay, pasteDelay time.Duration) time.Duration {
 	if pasteDelay <= 0 {
 		pasteDelay = DefaultSplitPasteIdleDelay
 	}
@@ -135,7 +135,7 @@ func SplitPasteIdleDelay(keys []agentui.KeyMsg, normalDelay, pasteDelay time.Dur
 
 // SplitPasteIdle reports whether queued input has been quiet long enough to be
 // flushed, accounting for the longer delay used for multiline paste candidates.
-func SplitPasteIdle(keys []agentui.KeyMsg, lastInput, now time.Time, normalDelay, pasteDelay time.Duration) bool {
+func SplitPasteIdle(keys []mothxui.KeyMsg, lastInput, now time.Time, normalDelay, pasteDelay time.Duration) bool {
 	if len(keys) == 0 || lastInput.IsZero() {
 		return true
 	}
@@ -145,7 +145,7 @@ func SplitPasteIdle(keys []agentui.KeyMsg, lastInput, now time.Time, normalDelay
 // CoalesceSplit turns terminals' split paste key events back into one string.
 // It returns false for ordinary typing and for events that include navigation
 // or editing keys.
-func CoalesceSplit(keys []agentui.KeyMsg) (string, bool) {
+func CoalesceSplit(keys []mothxui.KeyMsg) (string, bool) {
 	var b strings.Builder
 	enterCount := 0
 	sawEnter := false
@@ -153,7 +153,7 @@ func CoalesceSplit(keys []agentui.KeyMsg) (string, bool) {
 
 	for _, key := range keys {
 		switch key.Type {
-		case agentui.KeyRunes:
+		case mothxui.KeyRunes:
 			text := Normalize(string(key.Runes))
 			if text == "" {
 				continue
@@ -167,13 +167,13 @@ func CoalesceSplit(keys []agentui.KeyMsg) (string, bool) {
 				textAfterEnter = true
 			}
 			b.WriteString(text)
-		case agentui.KeySpace:
+		case mothxui.KeySpace:
 			if sawEnter {
 				textAfterEnter = true
 			}
 			b.WriteRune(' ')
-		case agentui.KeyEnter, agentui.KeyCtrlJ:
-			if key.Type == agentui.KeyEnter && key.Alt {
+		case mothxui.KeyEnter, mothxui.KeyCtrlJ:
+			if key.Type == mothxui.KeyEnter && key.Alt {
 				return "", false
 			}
 			enterCount++

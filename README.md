@@ -1,20 +1,20 @@
-# agentui
+# MothX UI
 
 [中文文档](readme_zh.md)
 
-`agentui` is a compact Go TUI toolkit for code-agent style terminal
+MothX UI is a compact Go TUI toolkit for code-agent style terminal
 applications. It gives you a Bubble Tea-like runtime, ANSI-aware layout helpers,
 and a focused set of widgets for chat/transcript UIs without requiring Bubble
 Tea or Lip Gloss in your application.
 
-The module path is:
+Install the module and use `mothxui` as the root package name.
 
 ```sh
-go get github.com/startvibecoding/agentui
+go get github.com/startvibecoding/mothx-ui
 ```
 
 `renderutil` and the minimal example use
-`github.com/startvibecoding/GoStreamingMarkdown` plus agentui's internal ANSI
+`github.com/startvibecoding/GoStreamingMarkdown` plus MothX UI's internal ANSI
 helpers for Markdown rendering compatible with the vibecoding TUI path.
 
 ## Features
@@ -40,9 +40,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/editor"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/editor"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 type app struct {
@@ -53,19 +53,19 @@ type app struct {
 func newApp() *app {
 	return &app{
 		input: editor.New(80).SetPlaceholder("Type a message..."),
-		lines: []string{"agentui demo"},
+		lines: []string{"MothX UI demo"},
 	}
 }
 
-func (a *app) Init() agentui.Cmd { return nil }
+func (a *app) Init() mothxui.Cmd { return nil }
 
-func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
+func (a *app) Update(msg mothxui.Msg) (mothxui.Model, mothxui.Cmd) {
 	switch msg := msg.(type) {
-	case agentui.KeyMsg:
-		if msg.Type == agentui.KeyCtrlC {
-			return a, agentui.Quit
+	case mothxui.KeyMsg:
+		if msg.Type == mothxui.KeyCtrlC {
+			return a, mothxui.Quit
 		}
-		var cmd agentui.Cmd
+		var cmd mothxui.Cmd
 		a.input, cmd = a.input.Update(msg)
 		return a, cmd
 	case editor.SubmitMsg:
@@ -80,12 +80,12 @@ func (a *app) Update(msg agentui.Msg) (agentui.Model, agentui.Cmd) {
 }
 
 func (a *app) View() string {
-	header := style.New().Foreground(style.Color("86")).Bold(true).Render("agentui")
+	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI")
 	return style.JoinVertical(header, strings.Join(a.lines, "\n"), a.input.View())
 }
 
 func main() {
-	if _, err := agentui.NewProgram(newApp()).Run(); err != nil {
+	if _, err := mothxui.NewProgram(newApp()).Run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -104,12 +104,12 @@ regression content for manual testing.
 
 ## Runtime Model
 
-An app implements `agentui.Model`:
+An app implements `mothxui.Model`:
 
 ```go
 type Model interface {
-	Init() agentui.Cmd
-	Update(agentui.Msg) (agentui.Model, agentui.Cmd)
+	Init() mothxui.Cmd
+	Update(mothxui.Msg) (mothxui.Model, mothxui.Cmd)
 	View() string
 }
 ```
@@ -119,41 +119,41 @@ Commands run asynchronously and may return another message.
 
 Useful command helpers:
 
-- `agentui.Batch(cmds...)`: run commands concurrently.
-- `agentui.Sequence(cmds...)`: run commands one at a time and preserve order.
-- `agentui.Tick(d, fn)`: send a delayed message.
-- `agentui.TickContext(p.Context(), d, fn)` cancels the wait on program exit.
+- `mothxui.Batch(cmds...)`: run commands concurrently.
+- `mothxui.Sequence(cmds...)`: run commands one at a time and preserve order.
+- `mothxui.Tick(d, fn)`: send a delayed message.
+- `mothxui.TickContext(p.Context(), d, fn)` cancels the wait on program exit.
   Custom commands can also select on `p.Context().Done()` to stop early.
-- `agentui.Print(text)` and `agentui.Println(text)`: write completed content
+- `mothxui.Print(text)` and `mothxui.Println(text)`: write completed content
   outside the managed render tree so it can live in terminal scrollback.
-- `agentui.Repaint`: render again without calling `Update`.
-- `agentui.Quit`: stop the program.
+- `mothxui.Repaint`: render again without calling `Update`.
+- `mothxui.Quit`: stop the program.
 
 Useful program options:
 
-- `agentui.WithInput(r)` and `agentui.WithOutput(w)` for tests or embedded use.
-- `agentui.WithOwnedInput(r)` transfers ownership of an input stream to Run.
+- `mothxui.WithInput(r)` and `mothxui.WithOutput(w)` for tests or embedded use.
+- `mothxui.WithOwnedInput(r)` transfers ownership of an input stream to Run.
   For custom readers, Close must unblock Read. WithInput keeps ownership with
   the caller. Supported Unix systems can interrupt a pending poll on a borrowed file.
   Other borrowed readers may need their owner to unblock Read after exit.
-- `agentui.WithInputTTY()` to request raw input for an `*os.File`.
-- `agentui.WithReportFocus()` to enable focus reports.
-- `agentui.WithMouse()` to enable SGR mouse tracking.
-- `agentui.WithAltScreen()` to use the terminal alternate screen.
-- `agentui.WithLiveHeight(h)` to cap the normal-screen live layer in tests or
+- `mothxui.WithInputTTY()` to request raw input for an `*os.File`.
+- `mothxui.WithReportFocus()` to enable focus reports.
+- `mothxui.WithMouse()` to enable SGR mouse tracking.
+- `mothxui.WithAltScreen()` to use the terminal alternate screen.
+- `mothxui.WithLiveHeight(h)` to cap the normal-screen live layer in tests or
   embedded renderers; overflowing top rows are written to terminal scrollback.
-- `agentui.WithoutBracketedPaste()` to disable bracketed paste mode.
-- `agentui.WithEscTimeout(d)` to tune standalone Escape detection.
-- `agentui.WithFrameInterval(16 * time.Millisecond)` to coalesce bursts of
+- `mothxui.WithoutBracketedPaste()` to disable bracketed paste mode.
+- `mothxui.WithEscTimeout(d)` to tune standalone Escape detection.
+- `mothxui.WithFrameInterval(16 * time.Millisecond)` to coalesce bursts of
   updates into one view per interval. Every message still reaches Update.
   Rendering defaults to immediate. Repaint and Quit flush pending updates.
-- `agentui.WithoutRenderer()` to drive the runtime without automatic rendering.
+- `mothxui.WithoutRenderer()` to drive the runtime without automatic rendering.
 
 ## Packages
 
 | Package | Purpose |
 | --- | --- |
-| `agentui` | Runtime, commands, program options, key/mouse/window messages. |
+| `mothxui` | Runtime, commands, program options, key/mouse/window messages. |
 | `ansi` | ANSI-aware width, wrapping, stripping, and truncation. |
 | `renderutil` | Markdown rendering and vibecoding-compatible ANSI wrapping. |
 | `style` | Small terminal styling and layout helpers. |
@@ -252,11 +252,11 @@ with the new prompt in one frame. Return `""` when the queue is empty.
 For explicit completed blocks, you can still return `Print` or `Println`:
 
 ```go
-func (a *app) completeTurn(user, assistant string) agentui.Cmd {
+func (a *app) completeTurn(user, assistant string) mothxui.Cmd {
 	a.live = "" // remove completed content from the managed view
-	return agentui.Sequence(
-		agentui.Println("You: "+user),
-		agentui.Println("Assistant: "+assistant),
+	return mothxui.Sequence(
+		mothxui.Println("You: "+user),
+		mothxui.Println("Assistant: "+assistant),
 	)
 }
 ```
@@ -284,10 +284,10 @@ make run     # run examples/minimal
 
 For TUI logic, prefer model-level tests:
 
-- Send `agentui.KeyMsg`, `agentui.MouseMsg`, and `agentui.WindowSizeMsg` to
+- Send `mothxui.KeyMsg`, `mothxui.MouseMsg`, and `mothxui.WindowSizeMsg` to
   `Update`.
 - Assert component state and inspect ANSI-stripped `View()` output.
-- Use `agentui.ParseInput` to test terminal byte sequences.
+- Use `mothxui.ParseInput` to test terminal byte sequences.
 - Test style scope semantically when Markdown/ANSI styling matters.
 
 The `examples/minimal` tests demonstrate this approach for Markdown order,
@@ -298,7 +298,7 @@ application.
 
 - Linux, macOS, FreeBSD, NetBSD and OpenBSD use `x/term` for raw input and
   terminal size, `SIGWINCH` for resize events and an interruptible input poll.
-- Windows: modern consoles support raw VT input and ANSI output. AgentUI polls
+- Windows: modern consoles support raw VT input and ANSI output. MothX UI polls
   the visible console window every 150 ms for resize events and restores
   console modes on exit. Redirected streams keep their existing modes.
 
@@ -310,7 +310,7 @@ This library is intended to be imported by other Go programs. Keep your
 dependency pinned with normal Go module versions once releases are tagged:
 
 ```sh
-go get github.com/startvibecoding/agentui@latest
+go get github.com/startvibecoding/mothx-ui@latest
 ```
 
 Until a stable `v1` tag exists, review changelogs or diffs before upgrading.

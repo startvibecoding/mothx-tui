@@ -1,4 +1,4 @@
-package agentui
+package mothxui
 
 import (
 	"bytes"
@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/startvibecoding/agentui/ansi"
+	"github.com/startvibecoding/mothx-ui/ansi"
 )
 
 type programConfig struct {

@@ -1,4 +1,4 @@
-package agentui
+package mothxui
 
 // Msg is an event delivered to a Model.
 type Msg any

@@ -1,4 +1,4 @@
-module github.com/startvibecoding/agentui
+module github.com/startvibecoding/mothx-ui
 
 go 1.26.1
 

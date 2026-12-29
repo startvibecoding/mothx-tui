@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/agentui"
-	"github.com/startvibecoding/agentui/ansi"
-	"github.com/startvibecoding/agentui/style"
+	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-ui/style"
 )
 
 func TestOverlayScrollAndClose(t *testing.T) {
@@ -14,11 +14,11 @@ func TestOverlayScrollAndClose(t *testing.T) {
 	if !strings.Contains(m.View(), "5") {
 		t.Fatalf("overlay should start pinned to bottom:\n%s", m.View())
 	}
-	m, handled := m.Update(agentui.KeyMsg{Type: agentui.KeyHome})
+	m, handled := m.Update(mothxui.KeyMsg{Type: mothxui.KeyHome})
 	if !handled || m.Offset != 0 {
 		t.Fatalf("home offset = %d handled=%v", m.Offset, handled)
 	}
-	m, handled = m.Update(agentui.KeyMsg{Type: agentui.KeyEsc})
+	m, handled = m.Update(mothxui.KeyMsg{Type: mothxui.KeyEsc})
 	if !handled || m.Open {
 		t.Fatalf("overlay should close")
 	}

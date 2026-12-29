@@ -1,4 +1,4 @@
-package agentui
+package mothxui
 
 // MouseAction describes the kind of mouse event.
 type MouseAction int
