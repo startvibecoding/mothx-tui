@@ -52,3 +52,15 @@ func TestJoinVerticalAcceptsExpandedBlocks(t *testing.T) {
 		t.Fatalf("JoinVertical() = %q, want %q", got, "a\nb")
 	}
 }
+
+func TestNewStyleFrameLayout(t *testing.T) {
+	footer := NewStyle().Width(24).BorderTop(true).Render("title\nstatus")
+	if Height(footer) != 2 {
+		t.Fatalf("extra footer line: %q", footer)
+	}
+	modal := NewStyle().Border(RoundedBorder()).Padding(0, 1).Width(10).Height(4)
+	out := modal.Render("log")
+	if modal.GetHorizontalPadding() != 2 || Width(out) != 12 || Height(out) != 6 || !strings.HasSuffix(out, "╯") {
+		t.Fatalf("modal frame: %q", out)
+	}
+}

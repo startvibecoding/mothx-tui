@@ -1,11 +1,16 @@
 package agentui
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
 // Cmd performs side work and returns a message for the update loop.
 type Cmd func() Msg
 
-type batchMsg []Cmd
+// BatchMsg groups commands for concurrent execution.
+type BatchMsg []Cmd
+
 type sequenceMsg []Cmd
 type printBatchMsg []printMsg
 type printMsg struct {
@@ -43,7 +48,7 @@ func Batch(cmds ...Cmd) Cmd {
 	if len(filtered) == 0 {
 		return nil
 	}
-	return func() Msg { return batchMsg(filtered) }
+	return func() Msg { return BatchMsg(filtered) }
 }
 
 // Sequence runs commands one after another and forwards each returned message
@@ -63,6 +68,12 @@ func Sequence(cmds ...Cmd) Cmd {
 
 // Tick waits for d and then maps the current time to a message.
 func Tick(d time.Duration, fn func(time.Time) Msg) Cmd {
+	return TickContext(context.Background(), d, fn)
+}
+
+// TickContext stops waiting when ctx is canceled. Pass Program.Context()
+// to tie the timer to the lifetime of a running program.
+func TickContext(ctx context.Context, d time.Duration, fn func(time.Time) Msg) Cmd {
 	if fn == nil {
 		return nil
 	}
@@ -70,7 +81,15 @@ func Tick(d time.Duration, fn func(time.Time) Msg) Cmd {
 		t := time.Now()
 		if d > 0 {
 			timer := time.NewTimer(d)
-			t = <-timer.C
+			defer timer.Stop()
+			select {
+			case t = <-timer.C:
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		if ctx.Err() != nil {
+			return nil
 		}
 		return fn(t)
 	}

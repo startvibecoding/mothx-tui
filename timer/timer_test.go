@@ -27,3 +27,23 @@ func TestTimerStartStopReset(t *testing.T) {
 		t.Fatalf("elapsed after reset = %s", m.Elapsed())
 	}
 }
+
+func TestRestartRejectsStaleAndDuplicateTicks(t *testing.T) {
+	m := NewWithInterval(time.Millisecond)
+	m, old := m.Update(m.Start()())
+	stale := old()
+	m, _ = m.Update(m.Stop()())
+	m, current := m.Update(m.Start()())
+	m, extra := m.Update(stale)
+	if extra != nil {
+		t.Fatal("stale tick scheduled another tick")
+	}
+	msg := current()
+	m, next := m.Update(msg)
+	if next == nil {
+		t.Fatal("current tick did not reschedule")
+	}
+	if _, duplicate := m.Update(msg); duplicate != nil {
+		t.Fatal("duplicate tick rescheduled")
+	}
+}

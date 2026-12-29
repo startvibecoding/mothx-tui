@@ -6,6 +6,37 @@ import (
 	"testing"
 )
 
+func TestWrappedRowsCanBeRepaintedIndependently(t *testing.T) {
+	const red = "\x1b[31m"
+	const reset = "\x1b[0m"
+	const open = "\x1b]8;;https://example.com\x1b\\"
+	const closeLink = "\x1b]8;;\x1b\\"
+	for _, tt := range []struct{ input, want string }{
+		{red + "red green   " + reset, red + "red" + reset + "\n" + red + "green" + reset},
+		{red + "one\n\ntwo" + reset, red + "one" + reset + "\n\n" + red + "two" + reset},
+		{red + "one\n" + reset + "\ntwo", red + "one" + reset + "\n\ntwo"},
+		{open + "abcdefgh" + closeLink, open + "abcde" + closeLink + "\n" + open + "fgh" + closeLink},
+	} {
+		if got := WrapANSI(tt.input, 5); got != tt.want {
+			t.Errorf("WrapANSI(%q) = %q, want %q", tt.input, got, tt.want)
+		}
+	}
+}
+
+func TestWrapANSIReplaysOnlyCurrentColor(t *testing.T) {
+	const rgb = "\x1b[38;2;0;128;255m"
+	const reset = "\x1b[0m"
+	got := WrapANSI("\x1b[1;38;2;0;128;255mone\x1b[22m\ntwo\x1b[39m\nend", 10)
+	if !strings.HasSuffix(got, "\n"+rgb+"two\x1b[39m\nend") {
+		t.Fatalf("partial reset lost RGB color: %q", got)
+	}
+	input := strings.Repeat("\x1b[31ma\n\x1b[32mb\n", 500)
+	got = WrapANSI(input, 10)
+	if len(got) > 3*len(input) || strings.Count(got, reset) != 1000 {
+		t.Fatalf("replaying obsolete colors: %d bytes", len(got))
+	}
+}
+
 func TestWrapANSIPreservesEscapeSequences(t *testing.T) {
 	input := "\x1b[31mabcdefghij\x1b[0m"
 	got := WrapANSI(input, 4)
@@ -99,7 +130,7 @@ func TestWrapANSIDropsOversizedTrailingWhitespace(t *testing.T) {
 	got := WrapANSI(input, 20)
 	lines := strings.Split(got, "\n")
 	for i, line := range lines {
-		if isANSIBlankLine(line) {
+		if strings.TrimSpace(StripANSI(line)) == "" {
 			t.Fatalf("line %d is visually blank after wrapping trailing padding:\n%q", i+1, got)
 		}
 		if width := VisibleWidth(line); width > 20 {

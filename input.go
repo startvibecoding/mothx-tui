@@ -2,6 +2,7 @@ package agentui
 
 import (
 	"io"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -15,7 +16,26 @@ type inputRead struct {
 
 func (p *Program) readInput() {
 	reads := make(chan inputRead, 1)
-	go readInputChunks(p.cfg.input, reads)
+	reader, interrupt, release := prepareInput(p.cfg.input)
+	done := p.done
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		readInputChunks(reader, reads, done)
+	}()
+	defer func() {
+		if interrupt != nil {
+			interrupt()
+			<-finished
+			release()
+		}
+		// Run closes owned files after terminal restoration. Other owned
+		// readers use Close to unblock the pending read here.
+		if _, file := p.cfg.ownedInput.(*os.File); !file && p.cfg.ownedInput != nil {
+			_ = p.cfg.ownedInput.Close()
+			<-finished
+		}
+	}()
 
 	var pending []byte
 	var timer *time.Timer
@@ -78,15 +98,24 @@ func (p *Program) readInput() {
 	}
 }
 
-func readInputChunks(r io.Reader, reads chan<- inputRead) {
+func readInputChunks(r io.Reader, reads chan<- inputRead, done <-chan struct{}) {
 	buf := make([]byte, 4096)
 	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
 		n, err := r.Read(buf)
 		read := inputRead{err: err}
 		if n > 0 {
 			read.data = append([]byte(nil), buf[:n]...)
 		}
-		reads <- read
+		select {
+		case reads <- read:
+		case <-done:
+			return
+		}
 		if err != nil {
 			return
 		}
@@ -129,7 +158,7 @@ func parseInput(data []byte, flush bool) ([]Msg, []byte) {
 
 		b := data[0]
 		switch b {
-		case '\r', '\n':
+		case '\r':
 			msgs = append(msgs, KeyMsg{Type: KeyEnter})
 			data = data[1:]
 		case '\t':
@@ -186,8 +215,15 @@ func parseEscape(data []byte) (Msg, int, bool) {
 		}
 		return nil, 0, false
 	}
+	if len(data) == 2 && (data[1] == '[' || data[1] == 'O') {
+		return nil, 0, false
+	}
 	if len(data) >= 3 {
 		switch string(data[:3]) {
+		case "\x1bOQ":
+			return KeyMsg{Type: KeyF2}, 3, true
+		case "\x1b[Z":
+			return KeyMsg{Type: KeyShiftTab}, 3, true
 		case "\x1b[A":
 			return KeyMsg{Type: KeyUp}, 3, true
 		case "\x1b[B":
@@ -208,6 +244,8 @@ func parseEscape(data []byte) (Msg, int, bool) {
 	}
 	if len(data) >= 4 {
 		switch string(data[:4]) {
+		case "\x1b[[B":
+			return KeyMsg{Type: KeyF2}, 4, true
 		case "\x1b[3~":
 			return KeyMsg{Type: KeyDelete}, 4, true
 		case "\x1b[5~":
@@ -220,6 +258,9 @@ func parseEscape(data []byte) (Msg, int, bool) {
 			return KeyMsg{Type: KeyEnd}, 4, true
 		}
 	}
+	if len(data) >= 5 && string(data[:5]) == "\x1b[12~" {
+		return KeyMsg{Type: KeyF2}, 5, true
+	}
 	if len(data) >= 6 {
 		switch string(data[:6]) {
 		case "\x1b[1;5C":
@@ -227,6 +268,10 @@ func parseEscape(data []byte) (Msg, int, bool) {
 		case "\x1b[1;5D":
 			return KeyMsg{Type: KeyCtrlLeft}, 6, true
 		}
+	}
+	// Keep incomplete CSI parameters until the terminal sends the final byte.
+	if string(data) == "\x1b[[" || (data[1] == '[' && strings.Trim(string(data[2:]), "0123456789;") == "") {
+		return nil, 0, false
 	}
 	if len(data) >= 2 {
 		if data[1] == '\r' || data[1] == '\n' {

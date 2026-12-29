@@ -1,16 +1,20 @@
 package agentui
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/startvibecoding/agentui/ansi"
 )
 
 type programConfig struct {
 	input          io.Reader
+	ownedInput     io.ReadCloser
 	output         io.Writer
 	inputTTY       bool
 	reportFocus    bool
@@ -19,6 +23,7 @@ type programConfig struct {
 	renderer       bool
 	bracketedPaste bool
 	escTimeout     time.Duration
+	frameInterval  time.Duration
 	liveHeight     int
 }
 
@@ -28,7 +33,18 @@ type ProgramOption func(*programConfig)
 // WithInput sets the source used by the input reader. Passing nil disables
 // input reading, which is useful in tests that drive the program with Send.
 func WithInput(r io.Reader) ProgramOption {
-	return func(c *programConfig) { c.input = r }
+	return func(c *programConfig) {
+		c.input = r
+		c.ownedInput = nil
+	}
+}
+
+// WithOwnedInput transfers ownership of r to Run. Close must unblock Read.
+func WithOwnedInput(r io.ReadCloser) ProgramOption {
+	return func(c *programConfig) {
+		c.input = r
+		c.ownedInput = r
+	}
 }
 
 // WithOutput sets the render destination.
@@ -72,6 +88,12 @@ func WithEscTimeout(d time.Duration) ProgramOption {
 	return func(c *programConfig) { c.escTimeout = d }
 }
 
+// WithFrameInterval coalesces ordinary updates into one View call per interval.
+// Non-positive intervals keep immediate rendering. Repaint bypasses the delay.
+func WithFrameInterval(interval time.Duration) ProgramOption {
+	return func(c *programConfig) { c.frameInterval = interval }
+}
+
 // WithoutRenderer disables automatic View rendering.
 func WithoutRenderer() ProgramOption {
 	return func(c *programConfig) { c.renderer = false }
@@ -94,18 +116,21 @@ type Program struct {
 	model Model
 	cfg   programConfig
 
-	msgs chan Msg
-	done chan struct{}
+	msgs   chan Msg
+	ctx    context.Context
+	cancel context.CancelFunc
+	done   <-chan struct{}
 
 	mu      sync.Mutex
 	running bool
 	closed  bool
 	last    string
+	live    string
 	liveH   int
 	termW   int
 	termH   int
 	autoTop int
-	autoLog []string
+	autoLog string
 }
 
 // NewProgram creates a Program for m.
@@ -123,13 +148,19 @@ func NewProgram(m Model, opts ...ProgramOption) *Program {
 			opt(&cfg)
 		}
 	}
+	ctx, cancel := context.WithCancel(context.Background())
 	return &Program{
-		model: m,
-		cfg:   cfg,
-		msgs:  make(chan Msg, 256),
-		done:  make(chan struct{}),
+		model:  m,
+		cfg:    cfg,
+		msgs:   make(chan Msg, 256),
+		ctx:    ctx,
+		cancel: cancel,
+		done:   ctx.Done(),
 	}
 }
+
+// Context is canceled when Run exits. Commands can use it to stop pending work.
+func (p *Program) Context() context.Context { return p.ctx }
 
 // Send posts msg to the update loop. It is safe to call from goroutines.
 func (p *Program) Send(msg Msg) {
@@ -187,11 +218,15 @@ func (p *Program) Run() (Model, error) {
 	p.mu.Lock()
 	if p.running {
 		p.mu.Unlock()
-		return p.model, fmt.Errorf("program already running")
+		return nil, fmt.Errorf("program already running")
 	}
 	p.running = true
 	p.mu.Unlock()
 
+	// Restore a terminal's mode before releasing its owned file descriptor.
+	if _, ok := p.cfg.ownedInput.(*os.File); ok {
+		defer p.cfg.ownedInput.Close()
+	}
 	var term *terminalState
 	if f, ok := p.cfg.input.(*os.File); ok && p.cfg.inputTTY {
 		t, err := makeRaw(f)
@@ -200,11 +235,17 @@ func (p *Program) Run() (Model, error) {
 			defer term.restore()
 		}
 	}
+	if f, ok := p.cfg.output.(*os.File); ok {
+		defer prepareOutput(f)()
+	}
 	p.enterTerminalModes()
 	defer p.exitTerminalModes()
 
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	defer p.close()
 	if p.cfg.input != nil {
-		go p.readInput()
+		workers.Go(p.readInput)
 	}
 	var initialSize *WindowSizeMsg
 	if f, ok := p.cfg.output.(*os.File); ok {
@@ -212,7 +253,7 @@ func (p *Program) Run() (Model, error) {
 			p.setTerminalSize(w, h)
 			initialSize = &WindowSizeMsg{Width: w, Height: h}
 		}
-		go p.watchResize(f)
+		workers.Go(func() { p.watchResize(f) })
 	}
 
 	if cmd := p.model.Init(); cmd != nil {
@@ -229,27 +270,42 @@ func (p *Program) Run() (Model, error) {
 	}
 	p.render()
 
+	var frame <-chan time.Time
+	flush := func() {
+		if frame != nil {
+			frame = nil
+			p.render()
+		}
+	}
 	for {
 		select {
+		case <-frame:
+			flush()
 		case msg := <-p.msgs:
 			switch msg := msg.(type) {
 			case nil:
 				continue
 			case QuitMsg:
-				p.close()
+				flush()
 				return p.model, nil
-			case batchMsg:
+			case BatchMsg:
 				for _, cmd := range msg {
 					p.exec(cmd)
 				}
 				continue
 			case repaintMsg:
+				frame = nil
+				p.mu.Lock()
+				p.live = ""
+				p.mu.Unlock()
 				p.render()
 				continue
 			case printMsg:
+				flush()
 				p.Print(msg.text, msg.newline)
 				continue
 			case printBatchMsg:
+				flush()
 				p.printBatch(msg)
 				continue
 			}
@@ -265,13 +321,18 @@ func (p *Program) Run() (Model, error) {
 			if cmd != nil {
 				if msg, ok := p.startCmdAndWait(cmd, time.Millisecond); ok {
 					if p.handlePrintBeforeRender(msg) {
+						frame = nil
 						p.render()
 						continue
 					}
 					pending = msg
 				}
 			}
-			p.render()
+			if p.cfg.frameInterval <= 0 {
+				p.render()
+			} else if frame == nil && p.cfg.renderer {
+				frame = time.After(p.cfg.frameInterval)
+			}
 			if pending != nil {
 				p.forwardCmdMsg(pending)
 			}
@@ -282,7 +343,7 @@ func (p *Program) Run() (Model, error) {
 }
 
 func (p *Program) exec(cmd Cmd) {
-	if cmd == nil {
+	if cmd == nil || p.ctx.Err() != nil {
 		return
 	}
 	go func() {
@@ -295,24 +356,36 @@ func (p *Program) startCmdAndWait(cmd Cmd, wait time.Duration) (Msg, bool) {
 	if cmd == nil {
 		return nil, true
 	}
-	ch := make(chan Msg, 1)
-	go func() { ch <- cmd() }()
+	ch := make(chan Msg)
+	async := make(chan struct{})
+	go func() {
+		msg := cmd()
+		select {
+		case ch <- msg:
+		case <-async:
+			p.forwardCmdMsg(msg)
+		case <-p.done:
+		}
+	}()
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
 	select {
 	case msg := <-ch:
 		return msg, true
 	case <-timer.C:
-		go func() { p.forwardCmdMsg(<-ch) }()
+		close(async)
 		return nil, false
 	}
 }
 
 func (p *Program) forwardCmdMsg(msg Msg) {
+	if p.ctx.Err() != nil {
+		return
+	}
 	switch m := msg.(type) {
 	case nil:
 		return
-	case batchMsg:
+	case BatchMsg:
 		for _, cmd := range m {
 			p.exec(cmd)
 		}
@@ -376,7 +449,7 @@ func (p *Program) execSequence(cmds []Cmd) {
 		switch msg := cmd().(type) {
 		case nil:
 			continue
-		case batchMsg:
+		case BatchMsg:
 			if !flushPrints() {
 				return
 			}
@@ -438,16 +511,20 @@ func (p *Program) renderLocked(view string) {
 		p.liveH = viewHeight(view)
 		return
 	} else {
-		fmt.Fprint(p.cfg.output, "\x1b[?25l\x1b[?7l")
 		commit, live := p.splitNormalView(view)
+		if commit == "" && p.live != "" && p.live == live {
+			p.live = live
+			return
+		}
+		fmt.Fprint(p.cfg.output, "\x1b[?25l\x1b[?7l")
 		if commit != "" {
 			p.clearLiveLocked()
 			fmt.Fprint(p.cfg.output, terminalLineEndings(commit))
-			fmt.Fprint(p.cfg.output, "\r\n")
 			p.writeLiveLocked(live)
 		} else {
 			p.repaintLiveLocked(live)
 		}
+		p.live = live
 		fmt.Fprint(p.cfg.output, "\x1b[0m")
 		fmt.Fprint(p.cfg.output, "\x1b[?7h")
 		return
@@ -460,47 +537,30 @@ func (p *Program) splitNormalView(view string) (string, string) {
 		p.resetAutoScrollback()
 		return "", view
 	}
-	lines := strings.Split(view, "\n")
-	if p.autoTop > len(lines) || !sameStringPrefix(lines, p.autoLog) {
+	// Keep one prefix of the current frame. Storing rows from different
+	// frames would retain their entire backing strings.
+	if !strings.HasPrefix(view, p.autoLog) {
 		p.resetAutoScrollback()
 	}
-	targetTop := len(lines) - maxLive
-	if targetTop < 0 {
-		targetTop = 0
+	start := len(p.autoLog)
+	overflow := strings.Count(view[start:], "\n") + 1 - maxLive
+	end := start
+	for i := 0; i < overflow; i++ {
+		end += strings.IndexByte(view[end:], '\n') + 1
+		p.autoTop++
 	}
-	if targetTop < p.autoTop {
-		targetTop = p.autoTop
-	}
-	var commit string
-	if targetTop > p.autoTop {
-		commitLines := append([]string(nil), lines[p.autoTop:targetTop]...)
-		commit = strings.Join(commitLines, "\n")
-		p.autoLog = append(p.autoLog, commitLines...)
-		p.autoTop = targetTop
-	}
-	live := strings.Join(lines[p.autoTop:], "\n")
-	return commit, live
+	p.autoLog = view[:end]
+	// Include the delimiter so an empty committed row still advances the cursor.
+	return view[start:end], view[end:]
 }
 
 func (p *Program) resetAutoScrollback() {
 	p.autoTop = 0
-	p.autoLog = nil
-}
-
-func sameStringPrefix(lines, prefix []string) bool {
-	if len(prefix) > len(lines) {
-		return false
-	}
-	for i := range prefix {
-		if lines[i] != prefix[i] {
-			return false
-		}
-	}
-	return true
+	p.autoLog = ""
 }
 
 func (p *Program) normalLiveHeight() int {
-	if p.cfg.liveHeight > 0 {
+	if p.cfg.liveHeight > 0 && (p.termH <= 0 || p.cfg.liveHeight < p.termH) {
 		return p.cfg.liveHeight
 	}
 	if p.termH > 0 {
@@ -512,11 +572,28 @@ func (p *Program) normalLiveHeight() int {
 func (p *Program) setTerminalSize(w, h int) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.live = ""
+	// When the window shrinks past the live area, the terminal has already
+	// scrolled these rows above the cursor into native history.
+	if !p.cfg.altScreen && h > 0 && h < p.liveH && strings.HasPrefix(p.last, p.autoLog) {
+		end := len(p.autoLog)
+		for p.liveH > h {
+			n := strings.IndexByte(p.last[end:], '\n')
+			if n < 0 {
+				break
+			}
+			end += n + 1
+			p.autoTop++
+			p.liveH--
+		}
+		p.autoLog = p.last[:end]
+	}
 	p.termW = w
 	p.termH = h
 }
 
 func (p *Program) clearLiveLocked() {
+	p.live = ""
 	if p.liveH <= 0 || p.cfg.output == nil {
 		return
 	}
@@ -550,6 +627,11 @@ func (p *Program) repaintLiveLocked(view string) {
 		p.writeLiveLocked(view)
 		return
 	}
+	// ANSI sequences can carry style across rows, so replay those frames in order.
+	if p.live != "" && viewHeight(view) == p.liveH && independentRows(view) && independentRows(p.live) {
+		p.repaintChangedRowsLocked(view)
+		return
+	}
 	lines := viewLines(view)
 	if len(lines) == 0 {
 		p.clearLiveLocked()
@@ -568,8 +650,7 @@ func (p *Program) repaintLiveLocked(view string) {
 	for i := 0; i < maxH; i++ {
 		fmt.Fprint(p.cfg.output, "\r")
 		if i < len(lines) {
-			fmt.Fprint(p.cfg.output, terminalLineEndings(lines[i]))
-			fmt.Fprint(p.cfg.output, "\x1b[K")
+			p.repaintLineLocked(lines[i])
 			if i == len(lines)-1 && oldH > len(lines) {
 				fmt.Fprint(p.cfg.output, "\x1b[s")
 				restoreCursor = true
@@ -589,6 +670,57 @@ func (p *Program) repaintLiveLocked(view string) {
 		fmt.Fprint(p.cfg.output, "\x1b[u")
 	}
 	p.liveH = len(lines)
+}
+
+// Only skip styled rows when their SGR state is reset before the next row.
+func independentRows(view string) bool {
+	if !strings.ContainsRune(view, '\x1b') {
+		return true
+	}
+	for line := range strings.SplitSeq(view, "\n") {
+		line = strings.TrimSuffix(line, "\r")
+		if strings.ContainsRune(line, '\x1b') && !strings.HasSuffix(line, "\x1b[0m") {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *Program) repaintChangedRowsLocked(view string) {
+	previous := p.live
+	cursor := p.liveH - 1
+	for row := 0; row < p.liveH; row++ {
+		line, rest, _ := strings.Cut(view, "\n")
+		old, tail, _ := strings.Cut(previous, "\n")
+		view, previous = rest, tail
+		if line == old {
+			continue
+		}
+		if row < cursor {
+			fmt.Fprintf(p.cfg.output, "\x1b[%dA", cursor-row)
+		} else if row > cursor {
+			fmt.Fprintf(p.cfg.output, "\x1b[%dB", row-cursor)
+		}
+		cursor = row
+		fmt.Fprint(p.cfg.output, "\r")
+		p.repaintLineLocked(strings.TrimSuffix(line, "\r"))
+	}
+	if cursor < p.liveH-1 {
+		fmt.Fprintf(p.cfg.output, "\x1b[%dB", p.liveH-1-cursor)
+	}
+}
+
+func (p *Program) repaintLineLocked(line string) {
+	// Tabs skip cells, and without a known width we can't safely erase the tail.
+	if p.termW <= 0 || strings.ContainsRune(line, '\t') {
+		fmt.Fprint(p.cfg.output, "\x1b[2K", line)
+		return
+	}
+	fmt.Fprint(p.cfg.output, line)
+	// With autowrap off, erase-to-end includes the last cell of a full row.
+	if ansi.StringWidth(line) < p.termW {
+		fmt.Fprint(p.cfg.output, "\x1b[K")
+	}
 }
 
 func viewLines(s string) []string {
@@ -632,7 +764,7 @@ func (p *Program) close() {
 		return
 	}
 	p.closed = true
-	close(p.done)
+	p.cancel()
 }
 
 func (p *Program) enterTerminalModes() {

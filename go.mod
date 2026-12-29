@@ -2,4 +2,8 @@ module github.com/startvibecoding/agentui
 
 go 1.26.1
 
-require github.com/startvibecoding/GoStreamingMarkdown v0.0.4
+require (
+	github.com/rivo/uniseg v0.4.7
+	github.com/startvibecoding/GoStreamingMarkdown v0.1.8
+	golang.org/x/sys v0.51.0
+)

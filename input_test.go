@@ -136,3 +136,21 @@ func TestParseInputMouseWheel(t *testing.T) {
 		t.Fatalf("wheel down = %#v", down)
 	}
 }
+
+func TestTerminalShortcutsAcrossReads(t *testing.T) {
+	for seq, want := range map[string]KeyType{
+		"\x1bOQ": KeyF2, "\x1b[[B": KeyF2, "\x1b[12~": KeyF2,
+		"\x1b[Z": KeyShiftTab, "\x1b[1;5D": KeyCtrlLeft, "\r": KeyEnter, "\n": KeyCtrlJ,
+	} {
+		for i := 1; i < len(seq); i++ {
+			msgs, rest := ParseInput([]byte(seq[:i]))
+			if len(msgs) != 0 || string(rest) != seq[:i] {
+				t.Fatalf("consumed partial key %q", seq[:i])
+			}
+		}
+		msgs, rest := ParseInput([]byte(seq))
+		if len(msgs) != 1 || len(rest) != 0 || msgs[0].(KeyMsg).Type != want {
+			t.Fatalf("%q decoded as %v, rest %q", seq, msgs, rest)
+		}
+	}
+}

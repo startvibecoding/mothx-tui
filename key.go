@@ -43,6 +43,8 @@ const (
 	KeyCtrlW
 	KeyCtrlLeft
 	KeyCtrlRight
+	KeyF2
+	KeyShiftTab
 )
 
 // KeyMsg describes one keyboard event. Runes is populated when Type is
@@ -65,6 +67,10 @@ func (m KeyMsg) String() string {
 			return "alt+enter"
 		}
 		return "enter"
+	case KeyF2:
+		return "f2"
+	case KeyShiftTab:
+		return "shift+tab"
 	case KeyTab:
 		return "tab"
 	case KeyEsc:

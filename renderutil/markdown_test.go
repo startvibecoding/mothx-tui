@@ -7,6 +7,85 @@ import (
 	"unicode/utf8"
 )
 
+func TestIncrementalMarkdownEveryFrame(t *testing.T) {
+	for _, doc := range []string{
+		"# Intro\n\nfirst **open\n\nsecond paragraph\n\nlast",
+		"first\n\n~~~~go\nline 1\n\n~~~\n\nline 2\n~~~~\n\nafter",
+		"1. one\n\n2. two\n\n> quote\n\n> more\n\nlast",
+		"| X | Y |\n| --- | --- |\n| 甲 | 乙 |\n\nnext\n\n| pending",
+		"start\n\n    code\n\n    more\n\nend",
+		"a\n\n$$\nfirst\n\nsecond\n$$\n\nafter",
+		"first\r\n\r\n第二段\r\n\r\nend",
+	} {
+		r := NewMarkdownRenderer(22)
+		var raw string
+		for _, ch := range doc {
+			raw += string(ch)
+			want := RenderMarkdown(raw, 22)
+			if got := r.Render(raw); got != want {
+				t.Fatalf("frame %q: got %q, want %q", raw, got, want)
+			}
+			if got := r.RenderWrapped(raw); got != WrapANSI(want, 22) {
+				t.Fatalf("wrapped frame %q: got %q, want %q", raw, got, WrapANSI(want, 22))
+			}
+		}
+	}
+}
+
+func TestMarkdownPrefixInvalidation(t *testing.T) {
+	r := NewMarkdownRenderer(30)
+	raw := strings.Repeat("paragraph ", 8) + "\n\nnext"
+	r.RenderWrapped(raw)
+	if r.prefixBytes == 0 || r.wrappedPrefix == "" {
+		t.Fatal("completed paragraph was not cached")
+	}
+	for _, width := range []int{15, 100, 30} {
+		r.SetWidth(width)
+		if got := r.RenderWrapped(raw); got != WrapANSI(RenderMarkdown(raw, width), width) {
+			t.Fatalf("stale wrapped cache at %d columns", width)
+		}
+	}
+	if got := r.RenderWrapped("edited"); got != WrapANSI(RenderMarkdown("edited", 30), 30) {
+		t.Fatal("earlier paragraph survived document replacement")
+	}
+}
+
+func TestMarkdownStreamMatchesFreshRender(t *testing.T) {
+	r := NewMarkdownRenderer(24)
+	var raw string
+	for _, delta := range []string{"- first\n- sec", "ond\n\n~~~go\nfmt.", "Println(42)\n~~~\n\n", "| A | B |\n", "| --- | --- |\n", "| 你好 | ready |"} {
+		raw += delta
+		for _, width := range []int{24, 36, 96, 24} {
+			r.SetWidth(width)
+			got := r.Render(raw)
+			if got != RenderMarkdown(raw, width) || got != r.Render(raw) {
+				t.Fatalf("stale output for %q at width %d", raw, width)
+			}
+			for line := range strings.SplitSeq(WrapANSI(got, width), "\n") {
+				if VisibleWidth(line) > width {
+					t.Fatalf("line exceeds width %d: %q", width, line)
+				}
+			}
+		}
+	}
+	plain := StripANSI(r.Render(raw))
+	for _, want := range []string{"first", "second", "Println(42)", "你好", "ready"} {
+		if !strings.Contains(plain, want) {
+			t.Fatalf("missing %q in %q", want, plain)
+		}
+	}
+	if r.Render("") != "" {
+		t.Fatal("cleared stream retained the previous document")
+	}
+}
+
+func TestMarkdownParagraphWrapHasNoEmptyRows(t *testing.T) {
+	got := StripANSI(RenderMarkdown(strings.Repeat("paragraph ", 25), 80))
+	if !strings.Contains(got, "\n") || strings.Contains(got, "\n\n") {
+		t.Fatalf("unexpected paragraph spacing: %q", got)
+	}
+}
+
 func TestLooksLikeMarkdownDetectsVibecodingCases(t *testing.T) {
 	tests := []struct {
 		name string

@@ -3,6 +3,9 @@ package editor
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"github.com/rivo/uniseg"
 
 	"github.com/startvibecoding/agentui/ansi"
 )
@@ -126,8 +129,9 @@ func (b *buffer) DeleteBack() {
 	b.clampCursor()
 	if b.cursorCol > 0 {
 		line := []rune(b.lines[b.cursorLine])
-		b.lines[b.cursorLine] = string(append(line[:b.cursorCol-1], line[b.cursorCol:]...))
-		b.cursorCol--
+		start, _ := clusterBounds(b.lines[b.cursorLine], b.cursorCol-1)
+		b.lines[b.cursorLine] = string(append(line[:start], line[b.cursorCol:]...))
+		b.cursorCol = start
 		b.preferredCol = b.cursorCol
 		return
 	}
@@ -146,7 +150,8 @@ func (b *buffer) DeleteForward() {
 	b.clampCursor()
 	line := []rune(b.lines[b.cursorLine])
 	if b.cursorCol < len(line) {
-		b.lines[b.cursorLine] = string(append(line[:b.cursorCol], line[b.cursorCol+1:]...))
+		_, end := clusterBounds(b.lines[b.cursorLine], b.cursorCol)
+		b.lines[b.cursorLine] = string(append(line[:b.cursorCol], line[end:]...))
 		return
 	}
 	if b.cursorLine < len(b.lines)-1 {
@@ -199,7 +204,7 @@ func (b *buffer) DeleteWordBack() {
 func (b *buffer) MoveLeft() {
 	b.clampCursor()
 	if b.cursorCol > 0 {
-		b.cursorCol--
+		b.cursorCol, _ = clusterBounds(b.lines[b.cursorLine], b.cursorCol-1)
 		b.preferredCol = b.cursorCol
 		return
 	}
@@ -214,7 +219,7 @@ func (b *buffer) MoveRight() {
 	b.clampCursor()
 	lineLen := len([]rune(b.lines[b.cursorLine]))
 	if b.cursorCol < lineLen {
-		b.cursorCol++
+		_, b.cursorCol = clusterBounds(b.lines[b.cursorLine], b.cursorCol)
 		b.preferredCol = b.cursorCol
 		return
 	}
@@ -256,7 +261,7 @@ func (b *buffer) MoveUp() bool {
 	}
 	b.cursorLine--
 	lineLen := len([]rune(b.lines[b.cursorLine]))
-	b.cursorCol = min(b.preferredCol, lineLen)
+	b.cursorCol, _ = clusterBounds(b.lines[b.cursorLine], min(b.preferredCol, lineLen))
 	return true
 }
 
@@ -267,7 +272,7 @@ func (b *buffer) MoveDown() bool {
 	}
 	b.cursorLine++
 	lineLen := len([]rune(b.lines[b.cursorLine]))
-	b.cursorCol = min(b.preferredCol, lineLen)
+	b.cursorCol, _ = clusterBounds(b.lines[b.cursorLine], min(b.preferredCol, lineLen))
 	return true
 }
 
@@ -327,8 +332,27 @@ func (b *buffer) clampCursor() {
 		b.lines = []string{""}
 	}
 	b.cursorLine = min(max(0, b.cursorLine), len(b.lines)-1)
-	lineLen := len([]rune(b.lines[b.cursorLine]))
+	line := b.lines[b.cursorLine]
+	lineLen := utf8.RuneCountInString(line)
 	b.cursorCol = min(max(0, b.cursorCol), lineLen)
+	// An edit can join the neighboring runes into one new grapheme.
+	if b.cursorCol > 0 && b.cursorCol < lineLen && len(line) != lineLen {
+		_, b.cursorCol = clusterBounds(line, b.cursorCol-1)
+	}
+}
+
+// Columns are rune offsets. Movement and edits must land on cluster boundaries.
+func clusterBounds(line string, col int) (int, int) {
+	clusters := uniseg.NewGraphemes(line)
+	start := 0
+	for clusters.Next() {
+		end := start + utf8.RuneCountInString(clusters.Str())
+		if col < end {
+			return start, end
+		}
+		start = end
+	}
+	return start, start
 }
 
 func normalizeNewlines(s string) string {

@@ -2,6 +2,9 @@ package editor
 
 import (
 	"strings"
+	"unicode/utf8"
+
+	"github.com/rivo/uniseg"
 
 	"github.com/startvibecoding/agentui"
 	"github.com/startvibecoding/agentui/ansi"
@@ -240,11 +243,11 @@ func (m Model) renderEmptyLine(maxWidth int) string {
 	}
 	dim := style.New().Foreground(style.Color("240")).Background(style.Color("236"))
 	placeholder := ansi.Truncate(m.placeholder, maxWidth, "")
-	runes := []rune(placeholder)
-	if len(runes) == 0 {
+	first, rest, _, _ := uniseg.FirstGraphemeClusterInString(placeholder, -1)
+	if first == "" {
 		return m.cursorStyle.Render(" ")
 	}
-	return m.cursorStyle.Render(string(runes[0])) + dim.Render(string(runes[1:]))
+	return m.cursorStyle.Render(first) + dim.Render(rest)
 }
 
 func (m Model) cursorDisplayLine(availW int) int {
@@ -252,6 +255,9 @@ func (m Model) cursorDisplayLine(availW int) int {
 	lines := m.buildDisplayLines(availW)
 	for i, line := range lines {
 		if line.bufLine == cursorLine && cursorCol >= line.startCol && cursorCol <= line.endCol {
+			if cursorCol == line.endCol && i+1 < len(lines) && lines[i+1].bufLine == cursorLine {
+				continue
+			}
 			return i
 		}
 	}
@@ -269,7 +275,8 @@ func (m Model) insertCursor(line displayLine, bufLine, bufCol int, maxWidth int)
 	pos := bufCol - line.startCol
 	pos = min(max(0, pos), len(runes))
 	if pos < len(runes) {
-		return string(runes[:pos]) + m.cursorStyle.Render(string(runes[pos])) + string(runes[pos+1:])
+		first, rest, _, _ := uniseg.FirstGraphemeClusterInString(string(runes[pos:]), -1)
+		return string(runes[:pos]) + m.cursorStyle.Render(first) + rest
 	}
 	if ansi.StringWidth(line.text)+1 > maxWidth {
 		return string(runes)
@@ -312,25 +319,21 @@ func wrapLineSegments(line string, width int, bufLine, startCol int) []displayLi
 	if width <= 0 || ansi.StringWidth(line) <= width {
 		return []displayLine{{text: line, bufLine: bufLine, startCol: startCol, endCol: startCol + len([]rune(line))}}
 	}
-	runes := []rune(line)
 	var out []displayLine
-	var current []rune
-	currentW := 0
-	segmentStart := startCol
-	for i, r := range runes {
-		rw := ansi.RuneWidth(r)
-		if currentW > 0 && currentW+rw > width {
-			out = append(out, displayLine{text: string(current), bufLine: bufLine, startCol: segmentStart, endCol: startCol + i})
-			segmentStart = startCol + i
-			current = []rune{r}
-			currentW = rw
-			continue
+	segmentStart, segmentCol := 0, startCol
+	col, cells := startCol, 0
+	clusters := uniseg.NewGraphemes(line)
+	for clusters.Next() {
+		start, _ := clusters.Positions()
+		cluster := clusters.Str()
+		w := ansi.StringWidth(cluster)
+		if cells > 0 && cells+w > width {
+			out = append(out, displayLine{text: line[segmentStart:start], bufLine: bufLine, startCol: segmentCol, endCol: col})
+			segmentStart, segmentCol = start, col
+			cells = 0
 		}
-		current = append(current, r)
-		currentW += rw
+		cells += w
+		col += utf8.RuneCountInString(cluster)
 	}
-	if len(current) > 0 {
-		out = append(out, displayLine{text: string(current), bufLine: bufLine, startCol: segmentStart, endCol: startCol + len(runes)})
-	}
-	return out
+	return append(out, displayLine{text: line[segmentStart:], bufLine: bufLine, startCol: segmentCol, endCol: col})
 }

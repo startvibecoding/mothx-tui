@@ -225,6 +225,7 @@ func TestNormalRendererDisablesAutowrapAroundLiveView(t *testing.T) {
 func TestNormalRendererRepaintsLiveViewInPlace(t *testing.T) {
 	var out bytes.Buffer
 	p := NewProgram(recordModel{view: "static\ninput: a"}, WithInput(nil), WithOutput(&out))
+	p.setTerminalSize(80, 24)
 
 	p.render()
 	out.Reset()
@@ -235,14 +236,98 @@ func TestNormalRendererRepaintsLiveViewInPlace(t *testing.T) {
 	if strings.Contains(got, "\x1b[2K") {
 		t.Fatalf("stable live repaint should not blank whole lines before redraw: %q", got)
 	}
-	if !strings.Contains(got, "\x1b[1A\rstatic\x1b[K\x1b[1B\rinput: ab\x1b[K") {
+	if strings.Contains(got, "static") || !strings.Contains(got, "\rinput: ab\x1b[K") {
 		t.Fatalf("stable live repaint should overwrite in place: %q", got)
+	}
+	out.Reset()
+	p.render()
+	if out.Len() != 0 {
+		t.Fatalf("identical frame emitted %q", out.String())
+	}
+}
+
+func TestChangedRowsRestoreCursorAndRespectStyle(t *testing.T) {
+	var out bytes.Buffer
+	p := NewProgram(recordModel{view: "a\nb\nc"}, WithOutput(&out))
+	p.setTerminalSize(80, 24)
+	p.render()
+	out.Reset()
+	p.model = recordModel{view: "a\nB\nc"}
+	p.render()
+	if !strings.Contains(out.String(), "\x1b[1A\rB\x1b[K\x1b[1B") {
+		t.Fatalf("middle row did not restore cursor: %q", out.String())
+	}
+	p.model = recordModel{view: "\x1b[31ma\nb\nc"}
+	p.render()
+	out.Reset()
+	p.model = recordModel{view: "\x1b[31ma\nb\nd"}
+	p.render()
+	if !strings.Contains(out.String(), "\x1b[31ma") {
+		t.Fatalf("lost inherited style: %q", out.String())
+	}
+}
+
+type burstModel struct{ updates, views int }
+
+func (m *burstModel) Init() Cmd { return nil }
+func (m *burstModel) Update(Msg) (Model, Cmd) {
+	m.updates++
+	return m, nil
+}
+func (m *burstModel) View() string {
+	m.views++
+	return strings.Repeat("x", m.updates)
+}
+
+func TestFrameIntervalFlushesBurstOnQuit(t *testing.T) {
+	var out bytes.Buffer
+	m := &burstModel{}
+	p := NewProgram(m, WithInput(nil), WithOutput(&out), WithFrameInterval(time.Hour))
+	for i := range 50 {
+		p.Send(i)
+	}
+	p.Send(QuitMsg{})
+	if _, err := p.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if m.updates != 50 || m.views != 2 || !strings.Contains(out.String(), strings.Repeat("x", 50)) {
+		t.Fatalf("updates=%d views=%d output=%q", m.updates, m.views, out.String())
+	}
+}
+
+func TestNormalRendererRepaintLineErasure(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		width int
+		line  string
+		want  string
+	}{
+		{"full", 10, "1234567890", "1234567890"},
+		{"wide", 10, "中文测试行", "中文测试行"},
+		{"styled full", 10, "\x1b[31m1234567890\x1b[0m", "\x1b[31m1234567890\x1b[0m"},
+		{"styled short", 10, "\x1b[31m中文\x1b[0m", "\x1b[31m中文\x1b[0m\x1b[K"},
+		{"tab", 10, "A\tB", "\x1b[2KA\tB"},
+		{"unknown width", 0, "1234567890", "\x1b[2K1234567890"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			p := NewProgram(recordModel{view: "abcdefghij"}, WithInput(nil), WithOutput(&out))
+			p.setTerminalSize(tt.width, 24)
+			p.render()
+			out.Reset()
+			p.model = recordModel{view: tt.line}
+			p.render()
+			if !strings.Contains(out.String(), "\r"+tt.want+"\x1b[0m") {
+				t.Fatalf("repaint = %q, want line %q", out.String(), tt.want)
+			}
+		})
 	}
 }
 
 func TestNormalRendererClearsStaleLinesAfterShrink(t *testing.T) {
 	var out bytes.Buffer
 	p := NewProgram(recordModel{view: "one\ntwo\nthree"}, WithInput(nil), WithOutput(&out))
+	p.setTerminalSize(80, 24)
 
 	p.render()
 	out.Reset()
@@ -255,6 +340,30 @@ func TestNormalRendererClearsStaleLinesAfterShrink(t *testing.T) {
 	}
 	if p.liveH != 2 {
 		t.Fatalf("liveH = %d, want 2", p.liveH)
+	}
+}
+
+func TestNormalRendererCommitsBlankRow(t *testing.T) {
+	var out bytes.Buffer
+	p := NewProgram(recordModel{view: "\nnext\nlast"}, WithOutput(&out), WithLiveHeight(2))
+	p.render()
+	if !strings.Contains(out.String(), "\r\nnext\r\nlast") {
+		t.Fatalf("missing blank row before live view: %q", out.String())
+	}
+}
+
+func TestNormalRendererResizeKeepsScrolledRowsInHistory(t *testing.T) {
+	var out bytes.Buffer
+	p := NewProgram(recordModel{view: "one\ntwo\nthree\nfour\nfive"}, WithOutput(&out), WithLiveHeight(4))
+	p.setTerminalSize(40, 4)
+	p.render()
+	for _, height := range []int{2, 6} {
+		out.Reset()
+		p.setTerminalSize(40, height)
+		p.render()
+		if p.liveH != 2 || p.autoTop != 3 || strings.Contains(out.String(), "three") {
+			t.Fatalf("height %d: live=%d committed=%d output=%q", height, p.liveH, p.autoTop, out.String())
+		}
 	}
 }
 

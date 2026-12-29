@@ -122,6 +122,8 @@ Useful command helpers:
 - `agentui.Batch(cmds...)`: run commands concurrently.
 - `agentui.Sequence(cmds...)`: run commands one at a time and preserve order.
 - `agentui.Tick(d, fn)`: send a delayed message.
+- `agentui.TickContext(p.Context(), d, fn)` cancels the wait on program exit.
+  Custom commands can also select on `p.Context().Done()` to stop early.
 - `agentui.Print(text)` and `agentui.Println(text)`: write completed content
   outside the managed render tree so it can live in terminal scrollback.
 - `agentui.Repaint`: render again without calling `Update`.
@@ -130,6 +132,10 @@ Useful command helpers:
 Useful program options:
 
 - `agentui.WithInput(r)` and `agentui.WithOutput(w)` for tests or embedded use.
+- `agentui.WithOwnedInput(r)` transfers ownership of an input stream to Run.
+  For custom readers, Close must unblock Read. WithInput keeps ownership with
+  the caller. Linux and macOS can interrupt a pending poll on a borrowed file.
+  Other borrowed readers may need their owner to unblock Read after exit.
 - `agentui.WithInputTTY()` to request raw input for an `*os.File`.
 - `agentui.WithReportFocus()` to enable focus reports.
 - `agentui.WithMouse()` to enable SGR mouse tracking.
@@ -138,6 +144,9 @@ Useful program options:
   embedded renderers; overflowing top rows are written to terminal scrollback.
 - `agentui.WithoutBracketedPaste()` to disable bracketed paste mode.
 - `agentui.WithEscTimeout(d)` to tune standalone Escape detection.
+- `agentui.WithFrameInterval(16 * time.Millisecond)` to coalesce bursts of
+  updates into one view per interval. Every message still reaches Update.
+  Rendering defaults to immediate. Repaint and Quit flush pending updates.
 - `agentui.WithoutRenderer()` to drive the runtime without automatic rendering.
 
 ## Packages
@@ -207,6 +216,17 @@ rendered := renderutil.RenderMarkdown(raw, width)
 wrapped := renderutil.WrapANSI(rendered, width)
 ```
 
+For streaming responses, keep one renderer per active answer. Pass the full
+accumulated Markdown to `RenderWrapped` on each update. Completed blocks and
+their wrapped rows are cached. Call `SetWidth` when the viewport changes.
+
+```go
+renderer := renderutil.NewMarkdownRenderer(width)
+for raw := range snapshots {
+    display(renderer.RenderWrapped(raw))
+}
+```
+
 Use `renderutil.LooksLikeMarkdown` if you want to keep plain prose on a simpler
 text-wrapping path.
 
@@ -274,9 +294,9 @@ application.
   are implemented.
 - macOS: raw input and resize events are implemented with Darwin terminal
   ioctls. Build coverage is checked for `darwin/amd64` and `darwin/arm64`.
-- Windows: packages compile, tests compile, and ANSI rendering works in modern
-  ANSI-capable terminals. Native Windows console raw mode is not implemented
-  yet, so interactive input is limited compared with Linux/macOS.
+- Windows: modern consoles support raw VT input and ANSI output. AgentUI polls
+  the visible console window every 150 ms for resize events and restores
+  console modes on exit. Redirected streams keep their existing modes.
 
 Use `make cross` on a Unix-like host to compile-check Linux, macOS, and Windows
 targets.

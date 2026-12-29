@@ -4,6 +4,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/rivo/uniseg"
 )
 
 // Strip removes ANSI escape sequences from s.
@@ -30,23 +32,49 @@ func Strip(s string) string {
 // StringWidth returns the terminal display width of s in cells. ANSI escape
 // sequences are zero-width.
 func StringWidth(s string) int {
-	w := 0
-	for i := 0; i < len(s); {
-		if s[i] == 0x1b {
-			if n := escapeLen(s[i:]); n > 0 {
-				i += n
-				continue
-			}
-		}
-		r, n := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && n == 1 {
-			i++
+	width := 0
+	for len(s) > 0 {
+		if n := escapeLen(s); n > 0 {
+			s = s[n:]
 			continue
 		}
-		w += RuneWidth(r)
-		i += n
+		n, cells := clusterSize(s)
+		width += cells
+		s = s[n:]
 	}
-	return w
+	return width
+}
+
+// clusterSize returns the byte length and cell width of the first grapheme.
+// An ASCII base may be followed by a non-ASCII combining mark.
+func clusterSize(s string) (int, int) {
+	if s[0] < utf8.RuneSelf && (len(s) == 1 || s[1] < utf8.RuneSelf) {
+		return 1, RuneWidth(rune(s[0]))
+	}
+	// Box drawing runs dominate Markdown tables and code block borders.
+	// Keep the final glyph on the grapheme path before a possible modifier.
+	if isBoxDrawing(s) {
+		rest := s[3:]
+		if len(rest) == 0 || rest[0] < utf8.RuneSelf || isBoxDrawing(rest) {
+			return 3, 1
+		}
+	}
+	cluster, _, cells, _ := uniseg.FirstGraphemeClusterInString(s, -1)
+	if len(cluster) == 1 {
+		if s[0] >= utf8.RuneSelf {
+			return 1, 0
+		}
+		return 1, RuneWidth(rune(s[0]))
+	}
+	if strings.HasSuffix(cluster, "\ufe0f\u20e3") {
+		cells = 2
+	}
+	return len(cluster), cells
+}
+
+func isBoxDrawing(s string) bool {
+	r, _ := utf8.DecodeRuneInString(s)
+	return r >= '─' && r <= '╿'
 }
 
 // Height returns the number of terminal rows occupied by s before wrapping.
@@ -60,22 +88,14 @@ func Height(s string) int {
 // RuneWidth returns the display width of one rune in terminal cells.
 func RuneWidth(r rune) int {
 	switch {
-	case r == 0:
-		return 0
 	case r == '\t':
 		return 4
-	case r == '\n' || r == '\r':
+	case r < 0x20 || r == 0x7f:
 		return 0
-	case r < 0x20 || (r >= 0x7f && r < 0xa0):
-		return 0
-	case unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) || unicode.Is(unicode.Mc, r):
-		return 0
-	case r == 0x200d || (r >= 0xfe00 && r <= 0xfe0f):
-		return 0
-	case isWideRune(r):
-		return 2
-	default:
+	case r < utf8.RuneSelf:
 		return 1
+	default:
+		return uniseg.StringWidth(string(r))
 	}
 }
 
@@ -101,24 +121,27 @@ func truncateCells(s string, maxWidth int) string {
 	}
 	var b strings.Builder
 	w := 0
+	styled := false
 	for i := 0; i < len(s); {
 		if s[i] == 0x1b {
 			if n := escapeLen(s[i:]); n > 0 {
-				b.WriteString(s[i : i+n])
+				seq := s[i : i+n]
+				if strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
+					styled = seq != "\x1b[0m" && seq != "\x1b[m"
+				}
+				b.WriteString(seq)
 				i += n
 				continue
 			}
 		}
-		r, n := utf8.DecodeRuneInString(s[i:])
-		if r == utf8.RuneError && n == 1 {
-			i++
-			continue
-		}
-		rw := RuneWidth(r)
+		n, rw := clusterSize(s[i:])
 		if w+rw > maxWidth {
+			if styled {
+				b.WriteString("\x1b[0m")
+			}
 			break
 		}
-		b.WriteRune(r)
+		b.WriteString(s[i : i+n])
 		w += rw
 		i += n
 	}
@@ -133,7 +156,7 @@ func Hardwrap(s string, width int, preserveSpace bool) string {
 // Wrap wraps each input line to width cells, preferring breakpoints when
 // possible. The breakpoints string contains runes that are allowed break sites.
 func Wrap(s string, width int, breakpoints string) string {
-	return wrap(s, width, breakpoints, false)
+	return wrap(s, width, "-"+breakpoints, false)
 }
 
 func wrap(s string, width int, breakpoints string, preserveSpace bool) string {
@@ -152,7 +175,7 @@ func wrapLine(s string, width int, breakpoints string, preserveSpace bool) []str
 		if preserveSpace {
 			return []string{s}
 		}
-		return []string{trimRightVisibleSpace(s)}
+		return []string{TrimRightSpace(s)}
 	}
 
 	var lines []string
@@ -170,28 +193,33 @@ func wrapLine(s string, width int, breakpoints string, preserveSpace bool) []str
 				continue
 			}
 		}
-		r, n := utf8.DecodeRuneInString(raw[i:])
+		r, _ := utf8.DecodeRuneInString(raw[i:])
+		n, rw := clusterSize(raw[i:])
 		if r == utf8.RuneError && n == 1 {
 			i++
 			continue
 		}
-		rw := RuneWidth(r)
 		if lineW+rw > width && lineW > 0 {
 			if lastBreakByte >= 0 && lastBreakOut > 0 {
 				line := b.String()[:lastBreakOut]
 				if !preserveSpace {
-					line = trimRightVisibleSpace(line)
+					line = TrimRightSpace(line)
 				}
 				lines = append(lines, line)
-				rest := raw[lastBreakByte:]
-				if strings.HasPrefix(rest, string(r)) && strings.ContainsRune(breakpoints, r) {
-					rest = raw[lastBreakByte+n:]
+				i = lastBreakByte
+				if !preserveSpace {
+					for i < len(raw) && (raw[i] == ' ' || raw[i] == '\t') {
+						i++
+					}
 				}
-				return append(lines, wrapLine(strings.TrimLeft(rest, " \t"), width, breakpoints, preserveSpace)...)
+				b.Reset()
+				lineW = 0
+				lastBreakByte, lastBreakOut = -1, -1
+				continue
 			}
 			line := b.String()
 			if !preserveSpace {
-				line = trimRightVisibleSpace(line)
+				line = TrimRightSpace(line)
 			}
 			lines = append(lines, line)
 			b.Reset()
@@ -207,14 +235,14 @@ func wrapLine(s string, width int, breakpoints string, preserveSpace bool) []str
 			lastBreakByte = i + n
 			lastBreakOut = b.Len() + n
 		}
-		b.WriteRune(r)
+		b.WriteString(raw[i : i+n])
 		lineW += rw
 		i += n
 	}
 	if b.Len() > 0 {
 		line := b.String()
 		if !preserveSpace {
-			line = trimRightVisibleSpace(line)
+			line = TrimRightSpace(line)
 		}
 		lines = append(lines, line)
 	}
@@ -224,13 +252,56 @@ func wrapLine(s string, width int, breakpoints string, preserveSpace bool) []str
 	return lines
 }
 
-func trimRightVisibleSpace(s string) string {
-	plain := Strip(s)
-	trimmed := strings.TrimRight(plain, " \t")
-	if len(trimmed) == len(plain) {
+// TrimRightSpace removes trailing ASCII spaces and tabs while retaining
+// escape sequences in the padding, including style and hyperlink resets.
+func TrimRightSpace(s string) string {
+	s = strings.TrimRight(s, " \t")
+	if !strings.ContainsAny(s, " \t") || !strings.ContainsRune(s, '\x1b') {
 		return s
 	}
-	return Truncate(s, StringWidth(trimmed), "")
+	last := 0
+	for i := 0; i < len(s); {
+		if n := escapeLen(s[i:]); n > 0 {
+			i += n
+			continue
+		}
+		if s[i] != ' ' && s[i] != '\t' {
+			last = i + 1
+		}
+		i++
+	}
+	tail := s[last:]
+	if !strings.ContainsAny(tail, " \t") {
+		return s
+	}
+	var out strings.Builder
+	out.Grow(len(s))
+	out.WriteString(s[:last])
+	for len(tail) > 0 {
+		if n := escapeLen(tail); n > 0 {
+			out.WriteString(tail[:n])
+			tail = tail[n:]
+		} else {
+			tail = tail[1:]
+		}
+	}
+	return out.String()
+}
+
+// IsBlank reports whether all visible characters are whitespace.
+func IsBlank(s string) bool {
+	for len(s) > 0 {
+		if n := escapeLen(s); n > 0 {
+			s = s[n:]
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(s)
+		if !unicode.IsSpace(r) {
+			return false
+		}
+		s = s[n:]
+	}
+	return true
 }
 
 func escapeLen(s string) int {
@@ -261,18 +332,4 @@ func escapeLen(s string) int {
 		return 2
 	}
 	return 0
-}
-
-func isWideRune(r rune) bool {
-	return (r >= 0x1100 && r <= 0x115f) ||
-		(r >= 0x2329 && r <= 0x232a) ||
-		(r >= 0x2e80 && r <= 0xa4cf) ||
-		(r >= 0xac00 && r <= 0xd7a3) ||
-		(r >= 0xf900 && r <= 0xfaff) ||
-		(r >= 0xfe10 && r <= 0xfe19) ||
-		(r >= 0xfe30 && r <= 0xfe6f) ||
-		(r >= 0xff00 && r <= 0xff60) ||
-		(r >= 0xffe0 && r <= 0xffe6) ||
-		(r >= 0x1f000 && r <= 0x1faff) ||
-		(r >= 0x20000 && r <= 0x3fffd)
 }

@@ -43,37 +43,35 @@ func wrapWith(text string, width int, wrapLine func(string) string) string {
 	if width <= 0 || text == "" {
 		return text
 	}
-	inputLines := strings.Split(normalizeTabs(text), "\n")
-	wrapped := make([]string, 0, len(inputLines))
-	for _, line := range inputLines {
-		line = trimRightVisibleASCIIWhitespace(line)
-		if isANSIBlankLine(line) {
-			wrapped = append(wrapped, "")
-			continue
+	var wrapped strings.Builder
+	wrapped.Grow(len(text))
+	var styles ansi.LineStyles
+	first := true
+	for line := range strings.SplitSeq(normalizeTabs(text), "\n") {
+		if !first {
+			wrapped.WriteByte('\n')
 		}
-		for _, out := range strings.Split(wrapLine(line), "\n") {
-			out = trimRightVisibleASCIIWhitespace(out)
-			if !isANSIBlankLine(out) {
-				wrapped = append(wrapped, out)
+		first = false
+		line = ansi.TrimRightSpace(line)
+		if ansi.StringWidth(line) > width {
+			line = wrapLine(line)
+		}
+		wrote := false
+		for part := range strings.SplitSeq(line, "\n") {
+			if ansi.IsBlank(part) {
+				styles.WriteLine(nil, part)
+				continue
 			}
+			if wrote {
+				wrapped.WriteByte('\n')
+			}
+			styles.WriteLine(&wrapped, part)
+			wrote = true
 		}
 	}
-	return strings.Join(wrapped, "\n")
+	return wrapped.String()
 }
 
 func normalizeTabs(s string) string {
 	return strings.ReplaceAll(s, "\t", "   ")
-}
-
-func trimRightVisibleASCIIWhitespace(s string) string {
-	plain := ansi.Strip(s)
-	trimmed := strings.TrimRight(plain, " \t")
-	if len(trimmed) == len(plain) {
-		return s
-	}
-	return ansi.Truncate(s, ansi.StringWidth(trimmed), "")
-}
-
-func isANSIBlankLine(s string) bool {
-	return strings.TrimSpace(ansi.Strip(s)) == ""
 }

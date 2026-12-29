@@ -437,11 +437,11 @@ func (a *app) renderAssistantMessage(idx int) string {
 	width := a.assistantMarkdownWidth()
 	if renderutil.LooksLikeMarkdown(raw) {
 		if a.assistantDirty[idx] && a.mdRenderer != nil {
-			a.assistantRendered[idx] = a.mdRenderer.Render(raw)
+			a.assistantRendered[idx] = a.mdRenderer.RenderWrapped(raw)
 			a.assistantDirty[idx] = false
 		}
 		if rendered := a.assistantRendered[idx]; strings.TrimSpace(renderutil.StripANSI(rendered)) != "" {
-			return prefix + renderutil.WrapANSI(rendered, width)
+			return prefix + rendered
 		}
 	}
 	return prefix + renderutil.WrapPlainText(raw, width)

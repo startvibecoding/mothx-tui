@@ -78,6 +78,7 @@ type Style struct {
 	paddingBottom int
 	paddingLeft   int
 
+	compatLayout bool
 	border       bool
 	borderTop    bool
 	borderBottom bool
@@ -93,8 +94,9 @@ type Style struct {
 // New creates an empty style.
 func New() Style { return Style{} }
 
-// NewStyle is a Lip Gloss-compatible alias for New.
-func NewStyle() Style { return New() }
+// NewStyle uses Lip Gloss sizing: dimensions include padding, with explicit
+// borders outside the box. New uses the total frame size instead.
+func NewStyle() Style { return Style{compatLayout: true} }
 
 func (s Style) Foreground(c Color) Style { s.fg = &c; return s }
 func (s Style) Background(c Color) Style { s.bg = &c; return s }
@@ -145,8 +147,12 @@ func (s Style) AlignVertical(p Position) Style {
 	return s
 }
 
+func (s Style) GetHorizontalPadding() int {
+	return s.paddingLeft + s.paddingRight
+}
+
 func (s Style) GetHorizontalFrameSize() int {
-	n := s.paddingLeft + s.paddingRight
+	n := s.GetHorizontalPadding()
 	if s.border {
 		n += 2
 	}
@@ -174,10 +180,13 @@ func (s Style) Render(text string) string {
 	}
 	contentWidth := s.contentWidth(lines)
 	lines = s.padLines(lines, contentWidth)
-	if s.border || s.borderTop || s.borderBottom {
+	if s.compatLayout && s.height > len(lines) {
+		lines = s.fitHeight(lines)
+	}
+	if s.border || (!s.compatLayout && (s.borderTop || s.borderBottom)) {
 		lines = s.renderBorder(lines, contentWidth)
 	}
-	if s.height > 0 {
+	if !s.compatLayout && s.height > 0 {
 		lines = s.fitHeight(lines)
 	}
 	out := strings.Join(lines, "\n")
@@ -197,7 +206,9 @@ func (s Style) contentWidth(lines []string) int {
 	}
 	if s.width > 0 {
 		frame := s.GetHorizontalFrameSize()
-		if (s.borderTop || s.borderBottom) && !s.border {
+		if s.compatLayout {
+			frame = s.GetHorizontalPadding()
+		} else if (s.borderTop || s.borderBottom) && !s.border {
 			frame = 0
 		}
 		if target := s.width - frame; target > w {

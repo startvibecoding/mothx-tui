@@ -17,6 +17,41 @@ func special(t agentui.KeyType) agentui.KeyMsg {
 	return agentui.KeyMsg{Type: t}
 }
 
+func TestEditorGraphemeBoundaries(t *testing.T) {
+	for _, cluster := range []string{"e\u0301", "👩🏽‍💻", "🇨🇳"} {
+		m := New(20)
+		m, _ = m.Update(key("a" + cluster + "b"))
+		m, _ = m.Update(special(agentui.KeyLeft))
+		m, _ = m.Update(special(agentui.KeyLeft))
+		if _, col := m.CursorPos(); col != 1 {
+			t.Fatalf("left landed at %d for %q", col, cluster)
+		}
+		deleted, _ := m.Update(special(agentui.KeyDelete))
+		m, _ = m.Update(special(agentui.KeyRight))
+		m, _ = m.Update(special(agentui.KeyBackspace))
+		if deleted.Value() != "ab" || m.Value() != "ab" {
+			t.Fatalf("deleting %q gave %q or %q", cluster, deleted.Value(), m.Value())
+		}
+		lines := wrapLineSegments("a"+cluster+"b", ansi.StringWidth(cluster), 0, 0)
+		if len(lines) != 3 || lines[1].text != cluster || lines[2].startCol != 1+len([]rune(cluster)) {
+			t.Fatalf("incorrect segments for %q: %+v", cluster, lines)
+		}
+	}
+}
+
+func TestEditorJoinerMergesAdjacentEmoji(t *testing.T) {
+	m := New(20).InsertString("👩💻")
+	m, _ = m.Update(special(agentui.KeyLeft))
+	m = m.InsertString("\u200d")
+	if _, col := m.CursorPos(); col != 3 {
+		t.Fatalf("cursor inside joined emoji at %d", col)
+	}
+	m, _ = m.Update(special(agentui.KeyBackspace))
+	if m.Value() != "" {
+		t.Fatalf("partial emoji left after backspace: %q", m.Value())
+	}
+}
+
 func TestEditorInputAndNewlines(t *testing.T) {
 	m := New(40)
 	m, _ = m.Update(key("one"))

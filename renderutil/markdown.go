@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/startvibecoding/GoStreamingMarkdown/gsm"
+	"github.com/startvibecoding/agentui/ansi"
 )
 
 const (
@@ -27,8 +28,12 @@ func MarkdownStyleWrapWidth(contentWidth int) int {
 // MarkdownRenderer renders Markdown to terminal ANSI output using
 // GoStreamingMarkdown, the same streaming renderer used by vibecoding.
 type MarkdownRenderer struct {
-	contentWidth int
-	stream       *gsm.Stream
+	contentWidth          int
+	stream                *gsm.Stream
+	lastRaw, lastOutput   string
+	prefixBytes           int
+	prefix, wrappedPrefix string
+	wrappedBytes          int
 }
 
 // NewMarkdownRenderer returns a Markdown renderer configured for the given
@@ -43,11 +48,20 @@ func NewMarkdownRenderer(contentWidth int) *MarkdownRenderer {
 // stream when the bounded Markdown style width changes.
 func (r *MarkdownRenderer) SetWidth(contentWidth int) {
 	styleWidth := MarkdownStyleWrapWidth(contentWidth)
-	if r.stream != nil && r.contentWidth == contentWidth {
+	if contentWidth != r.contentWidth {
+		r.wrappedPrefix = ""
+		r.wrappedBytes = 0
+	}
+	if r.stream != nil && MarkdownStyleWrapWidth(r.contentWidth) == styleWidth {
+		r.contentWidth = contentWidth
 		return
 	}
 	r.contentWidth = contentWidth
-	r.stream = gsm.NewStream(styleWidth, nil)
+	r.lastRaw, r.lastOutput = "", ""
+	r.prefixBytes, r.prefix = 0, ""
+	theme := gsm.DefaultTheme()
+	theme.LineSpacing = 0
+	r.stream = gsm.NewStream(styleWidth, theme)
 }
 
 // Render converts raw Markdown to ANSI terminal output and trims visually blank
@@ -60,29 +74,72 @@ func (r *MarkdownRenderer) Render(raw string) string {
 	if r.stream == nil {
 		r.SetWidth(r.contentWidth)
 	}
-	r.stream.Update(raw)
-	return TrimANSIBlankLines(r.stream.Output())
+	if raw == r.lastRaw {
+		return r.lastOutput
+	}
+	if !strings.HasPrefix(raw, r.lastRaw) {
+		r.prefixBytes, r.prefix, r.wrappedPrefix = 0, "", ""
+		r.wrappedBytes = 0
+	}
+	tail := raw[r.prefixBytes:]
+	if end := stableMarkdownEnd(tail); end > 0 {
+		// Speculative emphasis and partial-table handling apply only to
+		// the last block. Preserve separators until both parts are joined.
+		theme := gsm.DefaultTheme()
+		theme.LineSpacing = 0
+		r.prefix += gsm.Render(tail[:end], MarkdownStyleWrapWidth(r.contentWidth), theme)
+		r.prefixBytes += end
+		tail = tail[end:]
+	}
+	r.stream.Update(tail)
+	r.lastRaw = raw
+	r.lastOutput = TrimANSIBlankLines(r.prefix + r.stream.Output())
+	return r.lastOutput
+}
+
+// RenderWrapped renders accumulated Markdown and fits it to the current viewport.
+func (r *MarkdownRenderer) RenderWrapped(raw string) string {
+	if r == nil {
+		return ""
+	}
+	output := r.Render(raw)
+	if r.contentWidth <= 0 || r.prefix == "" || !strings.HasPrefix(output, r.prefix) ||
+		!strings.HasSuffix(r.prefix, "\n") || strings.ContainsRune(raw[:r.prefixBytes], '\x1b') {
+		return WrapANSI(output, r.contentWidth)
+	}
+	if r.wrappedBytes < len(r.prefix) {
+		r.wrappedPrefix += WrapANSI(r.prefix[r.wrappedBytes:], r.contentWidth)
+		r.wrappedBytes = len(r.prefix)
+	}
+	return r.wrappedPrefix + WrapANSI(output[len(r.prefix):], r.contentWidth)
 }
 
 // RenderMarkdown renders raw Markdown once using a renderer sized for
 // contentWidth.
 func RenderMarkdown(raw string, contentWidth int) string {
-	return NewMarkdownRenderer(contentWidth).Render(raw)
+	theme := gsm.DefaultTheme()
+	theme.LineSpacing = 0
+	return TrimANSIBlankLines(gsm.RenderWithStreamOption(raw, MarkdownStyleWrapWidth(contentWidth), theme))
 }
 
 // TrimANSIBlankLines removes leading and trailing lines that are visually
 // blank after ANSI escape sequences are ignored.
 func TrimANSIBlankLines(s string) string {
-	lines := strings.Split(s, "\n")
-	start := 0
-	end := len(lines)
-	for start < end && isANSIBlankLine(lines[start]) {
-		start++
+	for len(s) > 0 {
+		line, rest, _ := strings.Cut(s, "\n")
+		if !ansi.IsBlank(line) {
+			break
+		}
+		s = rest
 	}
-	for end > start && isANSIBlankLine(lines[end-1]) {
-		end--
+	for len(s) > 0 {
+		idx := strings.LastIndexByte(s, '\n')
+		if idx < 0 || !ansi.IsBlank(s[idx+1:]) {
+			break
+		}
+		s = s[:idx]
 	}
-	return strings.Join(lines[start:end], "\n")
+	return s
 }
 
 // LooksLikeMarkdown reports whether s contains Markdown that benefits from a
@@ -92,7 +149,7 @@ func LooksLikeMarkdown(s string) bool {
 	if strings.Contains(s, "```") || strings.Contains(s, "~~~") || strings.Contains(s, "`") {
 		return true
 	}
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			continue

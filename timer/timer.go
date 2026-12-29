@@ -21,6 +21,7 @@ type Model struct {
 	running  bool
 	start    time.Time
 	elapsed  time.Duration
+	nextTick time.Time
 }
 
 func NewWithInterval(interval time.Duration) Model {
@@ -54,22 +55,22 @@ func (m Model) Reset() agentui.Cmd {
 }
 
 func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
-	switch msg.(type) {
+	switch v := msg.(type) {
 	case TickMsg:
-		if m.running {
-			return m, m.tick()
+		if m.running && time.Time(v) == m.nextTick {
+			return m.scheduleTick()
 		}
 	case StartStopMsg:
-		v := msg.(StartStopMsg)
 		if v.Running && !m.running {
 			m.running = true
 			m.start = time.Now()
-			return m, m.tick()
+			return m.scheduleTick()
 		}
 		if !v.Running && m.running {
 			m.elapsed += time.Since(m.start)
 			m.start = time.Time{}
 			m.running = false
+			m.nextTick = time.Time{}
 		}
 	case ResetMsg:
 		m.elapsed = 0
@@ -82,6 +83,13 @@ func (m Model) Update(msg agentui.Msg) (Model, agentui.Cmd) {
 	return m, nil
 }
 
-func (m Model) tick() agentui.Cmd {
-	return agentui.Tick(m.interval, func(t time.Time) agentui.Msg { return TickMsg(t) })
+// Use the scheduled time as the tick identity so a delayed message from a
+// previous run cannot start a second chain after Stop followed by Start.
+func (m Model) scheduleTick() (Model, agentui.Cmd) {
+	deadline := time.Now().Add(m.interval)
+	m.nextTick = deadline
+	return m, func() agentui.Msg {
+		time.Sleep(time.Until(deadline))
+		return TickMsg(deadline)
+	}
 }
