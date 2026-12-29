@@ -97,6 +97,10 @@ func TestLooksLikeMarkdownDetectsVibecodingCases(t *testing.T) {
 		{name: "inline code", in: "use `code` here", want: true},
 		{name: "single emphasis", in: "1111*22222*3333", want: true},
 		{name: "single underscore emphasis", in: "1111_22222_3333", want: true},
+		{name: "partial bold", in: "看这里**", want: true},
+		{name: "Unicode emphasis", in: "先看_示例_。", want: true},
+		{name: "different marks", in: "前*中_后", want: false},
+		{name: "different lines", in: "前_中\n后_文", want: false},
 		{name: "plain prose", in: "ordinary assistant text", want: false},
 	}
 	for _, tt := range tests {

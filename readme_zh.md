@@ -20,7 +20,7 @@ helper，用于对齐 vibecoding TUI 当前的 Markdown 渲染和 ANSI 折行路
 
 - 类 Bubble Tea 的 `Model`、`Msg`、`Cmd`、`Program`、`Batch`、`Sequence`、
   `Tick`、`Print`、`Println`、`Repaint`、`Quit`。
-- Linux/macOS raw keyboard input，支持 bracketed paste、Escape 超时判定、
+- 原始键盘输入支持括号粘贴、应用模式方向键、Alt+左右键、Escape 超时判定、
   focus 事件、鼠标滚轮和窗口 resize。
 - ANSI 感知的宽度计算、折行、去 ANSI、截断和固定宽度渲染。
 - 面向代码智能体的 UI 组件：多行输入框、 transcript viewport、命令自动提
@@ -127,6 +127,7 @@ type Model interface {
 常用程序选项：
 
 - `agentui.WithInput(r)` 和 `agentui.WithOutput(w)`：用于测试或嵌入场景。
+- `agentui.WithOwnedInput(r)` 让 Run 在退出时关闭输入流。自定义输入流的 Close 需能唤醒阻塞的 Read。
 - `agentui.WithInputTTY()`：当 input 是 `*os.File` 时请求 raw input。
 - `agentui.WithReportFocus()`：启用 focus report。
 - `agentui.WithMouse()`：启用 SGR mouse tracking。
@@ -220,6 +221,11 @@ wrapped := renderutil.WrapANSI(rendered, width)
 使用的是终端自己的 scrollback，而不是应用内部 transcript viewport。开启
 alternate screen 时不会写入终端原生 scrollback。
 
+流式回答结束时，可通过 `ScrollbackModel` 将正文转入终端历史。在 `Update` 中
+收集已完成的消息并将它们移出活动视图。`DrainScrollback() string` 每次取出并
+清空待打印的消息，用换行符拼接后返回，队列为空时返回 `""`。普通屏幕模式下，
+渲染器在 `View()` 前取出这些消息，将它们与新的输入区合并在同一帧写入。
+
 如果有明确已完成的 block，也仍然可以返回 `Print` 或 `Println`：
 
 ```go
@@ -249,7 +255,7 @@ go test ./...
 ```sh
 make check   # fmt, vet, test
 make ci      # vet, test, race
-make cross   # 编译检查 Linux、macOS、Windows 目标
+make cross   # 编译检查 Linux、macOS、BSD 和 Windows 目标
 make run     # 运行 examples/minimal
 ```
 
@@ -265,15 +271,10 @@ TUI 逻辑建议优先写 model 级单元测试：
 
 ## 平台支持
 
-- Linux：已实现 raw input、bracketed paste、focus/mouse escape mode 和
-  resize 事件。
-- macOS：已通过 Darwin terminal ioctl 实现 raw input 和 resize 事件，并编
-  译检查 `darwin/amd64`、`darwin/arm64`。
-- Windows：包和测试可以编译，现代支持 ANSI 的终端中可以使用 ANSI 渲染。原
-  生 Windows console raw mode 还没有实现，因此交互输入能力和 Linux/macOS
-  不完全等价。
+- Linux、macOS、FreeBSD、NetBSD 和 OpenBSD 使用 `x/term` 设置原始输入和读取窗口尺寸，通过 `SIGWINCH` 接收缩放事件。退出时会唤醒等待输入的轮询。
+- Windows 现代控制台支持原始 VT 输入和 ANSI 输出。AgentUI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
 
-可在类 Unix 主机上运行 `make cross` 来编译检查 Linux、macOS、Windows 目标。
+可在类 Unix 主机上运行 `make cross` 编译检查上述目标。
 
 ## 版本说明
 

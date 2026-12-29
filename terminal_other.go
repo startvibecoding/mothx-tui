@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && !windows
+//go:build !linux && !darwin && !freebsd && !netbsd && !openbsd && !windows
 
 package agentui
 

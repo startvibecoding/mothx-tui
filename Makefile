@@ -13,7 +13,7 @@ help:
 	@printf "  make test    Run unit tests\n"
 	@printf "  make vet     Run go vet\n"
 	@printf "  make race    Run tests with the race detector\n"
-	@printf "  make cross   Compile-test Linux, macOS, and Windows targets\n"
+	@printf "  make cross   Compile-test Linux, macOS, BSD, and Windows targets\n"
 	@printf "  make check   Run fmt, vet, and tests\n"
 	@printf "  make ci      Run vet, tests, and race tests\n"
 	@printf "  make run     Run the minimal example\n"
@@ -36,6 +36,9 @@ cross:
 	GOCACHE=$(GOCACHE) GOOS=linux GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 	GOCACHE=$(GOCACHE) GOOS=darwin GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 	GOCACHE=$(GOCACHE) GOOS=darwin GOARCH=arm64 $(GO) test -exec=/bin/true $(PKGS)
+	GOCACHE=$(GOCACHE) GOOS=freebsd GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
+	GOCACHE=$(GOCACHE) GOOS=netbsd GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
+	GOCACHE=$(GOCACHE) GOOS=openbsd GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 	GOCACHE=$(GOCACHE) GOOS=windows GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 
 check: fmt vet test

@@ -224,17 +224,17 @@ func parseEscape(data []byte) (Msg, int, bool) {
 			return KeyMsg{Type: KeyF2}, 3, true
 		case "\x1b[Z":
 			return KeyMsg{Type: KeyShiftTab}, 3, true
-		case "\x1b[A":
+		case "\x1b[A", "\x1bOA":
 			return KeyMsg{Type: KeyUp}, 3, true
-		case "\x1b[B":
+		case "\x1b[B", "\x1bOB":
 			return KeyMsg{Type: KeyDown}, 3, true
-		case "\x1b[C":
+		case "\x1b[C", "\x1bOC":
 			return KeyMsg{Type: KeyRight}, 3, true
-		case "\x1b[D":
+		case "\x1b[D", "\x1bOD":
 			return KeyMsg{Type: KeyLeft}, 3, true
-		case "\x1b[H":
+		case "\x1b[H", "\x1bOH":
 			return KeyMsg{Type: KeyHome}, 3, true
-		case "\x1b[F":
+		case "\x1b[F", "\x1bOF":
 			return KeyMsg{Type: KeyEnd}, 3, true
 		case "\x1b[I":
 			return FocusMsg{}, 3, true
@@ -263,6 +263,10 @@ func parseEscape(data []byte) (Msg, int, bool) {
 	}
 	if len(data) >= 6 {
 		switch string(data[:6]) {
+		case "\x1b[1;3C":
+			return KeyMsg{Type: KeyRight, Alt: true}, 6, true
+		case "\x1b[1;3D":
+			return KeyMsg{Type: KeyLeft, Alt: true}, 6, true
 		case "\x1b[1;5C":
 			return KeyMsg{Type: KeyCtrlRight}, 6, true
 		case "\x1b[1;5D":

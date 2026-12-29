@@ -25,6 +25,52 @@ func (m recordModel) Update(msg Msg) (Model, Cmd) {
 
 func (m recordModel) View() string { return m.view }
 
+type transcriptModel struct {
+	recordModel
+	completed string
+}
+
+func (m *transcriptModel) DrainScrollback() string {
+	text := m.completed
+	m.completed = ""
+	return text
+}
+
+type frameWriter struct {
+	bytes.Buffer
+	writes int
+}
+
+func (w *frameWriter) Write(b []byte) (int, error) {
+	w.writes++
+	return w.Buffer.Write(b)
+}
+
+func TestScrollbackAndUpdatedPromptShareOneFrame(t *testing.T) {
+	m := &transcriptModel{recordModel: recordModel{view: "first\nsecond\ntail\nprompt"}}
+	var out frameWriter
+	p := NewProgram(m, WithOutput(&out))
+	p.setTerminalSize(40, 4)
+	p.render()
+	out.Reset()
+	out.writes = 0
+	m.completed = "start\nfirst\nsecond\ntail"
+	m.view = "prompt"
+	p.render()
+	p.render()
+	got := out.String()
+	if out.writes != 1 || !strings.Contains(got, "start\r\nfirst\r\nsecond\r\ntail\r\n") || strings.Count(got, "tail") != 1 || strings.Count(got, "prompt") != 1 || strings.Index(got, "tail") > strings.Index(got, "prompt") {
+		t.Fatalf("committed frame (%d writes): %q", out.writes, got)
+	}
+	// A later explicit print must also use the new prompt, even when the
+	// previous prompt had the same height as the whole terminal.
+	out.Reset()
+	p.Println("notice")
+	if strings.Contains(out.String(), "tail") || !strings.Contains(out.String(), "prompt") {
+		t.Fatalf("replayed the retired stream: %q", out.String())
+	}
+}
+
 type printBeforeRenderModel struct {
 	view string
 }
@@ -243,6 +289,45 @@ func TestNormalRendererRepaintsLiveViewInPlace(t *testing.T) {
 	p.render()
 	if out.Len() != 0 {
 		t.Fatalf("identical frame emitted %q", out.String())
+	}
+}
+
+func TestFrameWrites(t *testing.T) {
+	var out renderCounter
+	p := NewProgram(recordModel{view: "title\ninput\nfooter"}, WithOutput(&out))
+	p.setTerminalSize(80, 24)
+	p.render()
+	if out.writes != 1 {
+		t.Fatalf("initial render used %d writes", out.writes)
+	}
+	out = renderCounter{}
+	p.render()
+	if out.writes != 0 {
+		t.Fatalf("identical frame used %d writes", out.writes)
+	}
+	p.model = recordModel{view: "title\ninput text\nfooter"}
+	p.render()
+	if out.writes != 1 {
+		t.Fatalf("changed row used %d writes", out.writes)
+	}
+	out = renderCounter{}
+	p.Println("completed")
+	if out.writes != 1 {
+		t.Fatalf("scrollback and repaint used %d writes", out.writes)
+	}
+}
+
+func TestPaddedStylesAllowPartialRepaint(t *testing.T) {
+	var out bytes.Buffer
+	const footer = "\n\x1b[32mready\x1b[0m   "
+	p := NewProgram(recordModel{view: "input" + footer}, WithOutput(&out))
+	p.setTerminalSize(80, 24)
+	p.render()
+	out.Reset()
+	p.model = recordModel{view: "updated" + footer}
+	p.render()
+	if !strings.Contains(out.String(), "updated") || strings.Contains(out.String(), "ready") {
+		t.Fatalf("redrew unchanged padded footer: %q", out.String())
 	}
 }
 

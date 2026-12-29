@@ -1,6 +1,7 @@
 package agentui
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -122,6 +123,7 @@ type Program struct {
 	done   <-chan struct{}
 
 	mu      sync.Mutex
+	frame   bytes.Buffer
 	running bool
 	closed  bool
 	last    string
@@ -202,14 +204,30 @@ func (p *Program) printLocked(s string, newline bool) {
 func (p *Program) printBatchLocked(msgs []printMsg, repaint bool) {
 	p.clearLiveLocked()
 	for _, msg := range msgs {
-		fmt.Fprint(p.cfg.output, terminalLineEndings(msg.text))
+		p.frame.WriteString(terminalLineEndings(msg.text))
 		if msg.newline {
-			fmt.Fprint(p.cfg.output, "\r\n")
+			p.frame.WriteString("\r\n")
 		}
 	}
 	p.liveH = 0
 	if repaint && p.cfg.renderer && p.last != "" {
 		p.renderLocked(p.last)
+	}
+	p.flushFrameLocked()
+}
+
+// Send the cursor motion, text and terminal state together so a terminal
+// doesn't show the cleared region between scrollback and repaint.
+func (p *Program) flushFrameLocked() {
+	if p.frame.Len() == 0 {
+		return
+	}
+	_, _ = p.cfg.output.Write(p.frame.Bytes())
+	if p.frame.Cap() > 256<<10 {
+		// Avoid retaining a large scrollback batch for the rest of the session.
+		p.frame = bytes.Buffer{}
+	} else {
+		p.frame.Reset()
 	}
 }
 
@@ -317,24 +335,20 @@ func (p *Program) Run() (Model, error) {
 			if next != nil {
 				p.model = next
 			}
-			var pending Msg
+			// The frame budget includes dispatching a command, which may
+			// itself schedule the edit that should appear in this frame.
+			if p.cfg.frameInterval > 0 && frame == nil && p.cfg.renderer {
+				frame = time.After(p.cfg.frameInterval)
+			}
 			if cmd != nil {
-				if msg, ok := p.startCmdAndWait(cmd, time.Millisecond); ok {
-					if p.handlePrintBeforeRender(msg) {
-						frame = nil
-						p.render()
-						continue
-					}
-					pending = msg
+				if msg, ok := p.startCmdAndWait(cmd, time.Millisecond); ok && p.handlePrintBeforeRender(msg) {
+					frame = nil
+					p.render()
+					continue
 				}
 			}
 			if p.cfg.frameInterval <= 0 {
 				p.render()
-			} else if frame == nil && p.cfg.renderer {
-				frame = time.After(p.cfg.frameInterval)
-			}
-			if pending != nil {
-				p.forwardCmdMsg(pending)
 			}
 		case <-p.done:
 			return p.model, nil
@@ -360,6 +374,15 @@ func (p *Program) startCmdAndWait(cmd Cmd, wait time.Duration) (Msg, bool) {
 	async := make(chan struct{})
 	go func() {
 		msg := cmd()
+		// Only a quick print needs to precede the next render. Forward all
+		// other results here, since Send (including inside a Sequence) can
+		// block on a full input queue that only the update loop can drain.
+		switch msg.(type) {
+		case nil, printMsg, printBatchMsg:
+		default:
+			p.forwardCmdMsg(msg)
+			msg = nil
+		}
 		select {
 		case ch <- msg:
 		case <-async:
@@ -492,11 +515,22 @@ func (p *Program) render() {
 	if !p.cfg.renderer || p.cfg.output == nil || p.model == nil {
 		return
 	}
+	var completed string
+	if m, ok := p.model.(ScrollbackModel); ok && !p.cfg.altScreen {
+		completed = m.DrainScrollback()
+	}
 	view := p.model.View()
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.last = view
+	if completed != "" {
+		// Println restores p.last. Install this frame first so the retired
+		// live rows cannot push the committed text off the screen.
+		p.printLocked(completed, true)
+		return
+	}
 	p.renderLocked(view)
+	p.flushFrameLocked()
 }
 
 func (p *Program) renderLocked(view string) {
@@ -504,10 +538,10 @@ func (p *Program) renderLocked(view string) {
 		return
 	}
 	if p.cfg.altScreen {
-		fmt.Fprint(p.cfg.output, "\x1b[?25l\x1b[H\x1b[2J")
+		p.frame.WriteString("\x1b[?25l\x1b[H\x1b[2J")
 		p.resetAutoScrollback()
-		fmt.Fprint(p.cfg.output, terminalLineEndings(view))
-		fmt.Fprint(p.cfg.output, "\x1b[0m")
+		p.frame.WriteString(terminalLineEndings(view))
+		p.frame.WriteString("\x1b[0m")
 		p.liveH = viewHeight(view)
 		return
 	} else {
@@ -516,17 +550,16 @@ func (p *Program) renderLocked(view string) {
 			p.live = live
 			return
 		}
-		fmt.Fprint(p.cfg.output, "\x1b[?25l\x1b[?7l")
+		p.frame.WriteString("\x1b[?25l\x1b[?7l")
 		if commit != "" {
 			p.clearLiveLocked()
-			fmt.Fprint(p.cfg.output, terminalLineEndings(commit))
+			p.frame.WriteString(terminalLineEndings(commit))
 			p.writeLiveLocked(live)
 		} else {
 			p.repaintLiveLocked(live)
 		}
 		p.live = live
-		fmt.Fprint(p.cfg.output, "\x1b[0m")
-		fmt.Fprint(p.cfg.output, "\x1b[?7h")
+		p.frame.WriteString("\x1b[0m\x1b[?7h")
 		return
 	}
 }
@@ -598,18 +631,18 @@ func (p *Program) clearLiveLocked() {
 		return
 	}
 	if p.liveH > 1 {
-		fmt.Fprintf(p.cfg.output, "\x1b[%dA", p.liveH-1)
+		fmt.Fprintf(&p.frame, "\x1b[%dA", p.liveH-1)
 	}
 	for i := 0; i < p.liveH; i++ {
-		fmt.Fprint(p.cfg.output, "\r\x1b[2K")
+		p.frame.WriteString("\r\x1b[2K")
 		if i < p.liveH-1 {
-			fmt.Fprint(p.cfg.output, "\x1b[1B")
+			p.frame.WriteString("\x1b[1B")
 		}
 	}
 	if p.liveH > 1 {
-		fmt.Fprintf(p.cfg.output, "\x1b[%dA", p.liveH-1)
+		fmt.Fprintf(&p.frame, "\x1b[%dA", p.liveH-1)
 	}
-	fmt.Fprint(p.cfg.output, "\r")
+	p.frame.WriteString("\r")
 	p.liveH = 0
 }
 
@@ -618,7 +651,7 @@ func (p *Program) writeLiveLocked(view string) {
 		p.liveH = 0
 		return
 	}
-	fmt.Fprint(p.cfg.output, terminalLineEndings(view))
+	p.frame.WriteString(terminalLineEndings(view))
 	p.liveH = viewHeight(view)
 }
 
@@ -639,7 +672,7 @@ func (p *Program) repaintLiveLocked(view string) {
 	}
 	oldH := p.liveH
 	if oldH > 1 {
-		fmt.Fprintf(p.cfg.output, "\x1b[%dA", oldH-1)
+		fmt.Fprintf(&p.frame, "\x1b[%dA", oldH-1)
 	}
 
 	maxH := oldH
@@ -648,26 +681,26 @@ func (p *Program) repaintLiveLocked(view string) {
 	}
 	restoreCursor := false
 	for i := 0; i < maxH; i++ {
-		fmt.Fprint(p.cfg.output, "\r")
+		p.frame.WriteString("\r")
 		if i < len(lines) {
 			p.repaintLineLocked(lines[i])
 			if i == len(lines)-1 && oldH > len(lines) {
-				fmt.Fprint(p.cfg.output, "\x1b[s")
+				p.frame.WriteString("\x1b[s")
 				restoreCursor = true
 			}
 		} else {
-			fmt.Fprint(p.cfg.output, "\x1b[2K")
+			p.frame.WriteString("\x1b[2K")
 		}
 		if i < maxH-1 {
 			if i+1 < oldH {
-				fmt.Fprint(p.cfg.output, "\x1b[1B")
+				p.frame.WriteString("\x1b[1B")
 			} else {
-				fmt.Fprint(p.cfg.output, "\r\n")
+				p.frame.WriteString("\r\n")
 			}
 		}
 	}
 	if restoreCursor {
-		fmt.Fprint(p.cfg.output, "\x1b[u")
+		p.frame.WriteString("\x1b[u")
 	}
 	p.liveH = len(lines)
 }
@@ -678,8 +711,10 @@ func independentRows(view string) bool {
 		return true
 	}
 	for line := range strings.SplitSeq(view, "\n") {
-		line = strings.TrimSuffix(line, "\r")
-		if strings.ContainsRune(line, '\x1b') && !strings.HasSuffix(line, "\x1b[0m") {
+		// Padding or plain text after a reset cannot carry style. SGR
+		// resets don't close OSC hyperlinks, so replay those conservatively.
+		last := strings.LastIndexByte(line, '\x1b')
+		if last >= 0 && (!strings.HasPrefix(line[last:], "\x1b[0m") || strings.Contains(line, "\x1b]8;")) {
 			return false
 		}
 	}
@@ -697,29 +732,30 @@ func (p *Program) repaintChangedRowsLocked(view string) {
 			continue
 		}
 		if row < cursor {
-			fmt.Fprintf(p.cfg.output, "\x1b[%dA", cursor-row)
+			fmt.Fprintf(&p.frame, "\x1b[%dA", cursor-row)
 		} else if row > cursor {
-			fmt.Fprintf(p.cfg.output, "\x1b[%dB", row-cursor)
+			fmt.Fprintf(&p.frame, "\x1b[%dB", row-cursor)
 		}
 		cursor = row
-		fmt.Fprint(p.cfg.output, "\r")
+		p.frame.WriteString("\r")
 		p.repaintLineLocked(strings.TrimSuffix(line, "\r"))
 	}
 	if cursor < p.liveH-1 {
-		fmt.Fprintf(p.cfg.output, "\x1b[%dB", p.liveH-1-cursor)
+		fmt.Fprintf(&p.frame, "\x1b[%dB", p.liveH-1-cursor)
 	}
 }
 
 func (p *Program) repaintLineLocked(line string) {
 	// Tabs skip cells, and without a known width we can't safely erase the tail.
 	if p.termW <= 0 || strings.ContainsRune(line, '\t') {
-		fmt.Fprint(p.cfg.output, "\x1b[2K", line)
+		p.frame.WriteString("\x1b[2K")
+		p.frame.WriteString(line)
 		return
 	}
-	fmt.Fprint(p.cfg.output, line)
+	p.frame.WriteString(line)
 	// With autowrap off, erase-to-end includes the last cell of a full row.
 	if ansi.StringWidth(line) < p.termW {
-		fmt.Fprint(p.cfg.output, "\x1b[K")
+		p.frame.WriteString("\x1b[K")
 	}
 }
 
@@ -768,6 +804,8 @@ func (p *Program) close() {
 }
 
 func (p *Program) enterTerminalModes() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.cfg.output == nil {
 		return
 	}
@@ -786,6 +824,8 @@ func (p *Program) enterTerminalModes() {
 }
 
 func (p *Program) exitTerminalModes() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.cfg.output == nil {
 		return
 	}

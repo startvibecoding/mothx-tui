@@ -45,6 +45,15 @@ func TestJoinHorizontalPadsBlocks(t *testing.T) {
 	}
 }
 
+func TestJoinHorizontalKeepsColumnStylesIndependent(t *testing.T) {
+	const green, blue, reset = "\x1b[38;5;86m", "\x1b[34m", "\x1b[0m"
+	got := JoinHorizontal(Top, green+"A\n中"+reset, blue+"X"+reset+"\nY\nZ")
+	want := green + "A" + reset + " " + blue + "X" + reset + "\n" + green + "中" + reset + "Y\n  Z"
+	if got != want {
+		t.Fatalf("JoinHorizontal() = %q, want %q", got, want)
+	}
+}
+
 func TestJoinVerticalAcceptsExpandedBlocks(t *testing.T) {
 	blocks := []string{"a", "", "b"}
 	got := JoinVertical(Left, blocks...)

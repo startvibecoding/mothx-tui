@@ -103,7 +103,7 @@ func (m Model) View() string {
 		lines = append(lines, m.renderItem(m.filtered[i], i == m.cursor, contentWidth))
 	}
 	if len(m.filtered) > m.maxVisible {
-		indicator := "  ↑↓ more"
+		indicator := ansi.Truncate("  ↑↓ more", contentWidth, "")
 		lines = append(lines, m.style.Render(padRight(indicator, contentWidth)))
 	}
 	return style.New().Border(style.RoundedBorder()).Width(contentWidth + 2).Render(strings.Join(lines, "\n"))
@@ -114,7 +114,11 @@ func (m Model) renderItem(item Item, selected bool, maxWidth int) string {
 	if item.Description != "" {
 		line += " " + item.Description
 	}
-	line = padRight(ansi.Truncate(line, maxWidth, "..."), maxWidth)
+	suffix := "..."
+	if maxWidth <= len(suffix) {
+		suffix = ""
+	}
+	line = padRight(ansi.Truncate(line, maxWidth, suffix), maxWidth)
 	if selected {
 		return m.selectedStyle.Render(line)
 	}
@@ -129,7 +133,9 @@ func (m Model) filter() Model {
 		m.cursor = clampCursor(m.cursor, len(m.filtered))
 		return m
 	}
-	m.filtered = m.filtered[:0]
+	// The unfiltered slice aliases items, and previous model values may still
+	// display a filtered slice. Build a fresh selection for each query.
+	m.filtered = nil
 	for _, item := range m.items {
 		if strings.HasPrefix(strings.ToLower(item.Label), q) || strings.HasPrefix(strings.ToLower(item.Value), q) {
 			m.filtered = append(m.filtered, item)

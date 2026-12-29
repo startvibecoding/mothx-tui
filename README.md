@@ -21,8 +21,8 @@ helpers for Markdown rendering compatible with the vibecoding TUI path.
 
 - Bubble Tea-like `Model`, `Msg`, `Cmd`, `Program`, `Batch`, `Sequence`,
   `Tick`, `Print`, `Println`, `Repaint`, and `Quit`.
-- Raw keyboard input on Linux and macOS, including bracketed paste, Escape
-  timeout handling, focus events, mouse wheel events, and resize events.
+- Raw keyboard input, including bracketed paste, application cursor keys,
+  Alt+Left/Right, Escape timeout handling, focus events and mouse wheel events.
 - ANSI-aware width, wrapping, stripping, truncation, and fixed-width rendering.
 - Code-agent UI widgets: multi-line editor, transcript viewport, command
   suggestions, selectable menu, fixed-height overlay, paste manager, history,
@@ -134,7 +134,7 @@ Useful program options:
 - `agentui.WithInput(r)` and `agentui.WithOutput(w)` for tests or embedded use.
 - `agentui.WithOwnedInput(r)` transfers ownership of an input stream to Run.
   For custom readers, Close must unblock Read. WithInput keeps ownership with
-  the caller. Linux and macOS can interrupt a pending poll on a borrowed file.
+  the caller. Supported Unix systems can interrupt a pending poll on a borrowed file.
   Other borrowed readers may need their owner to unblock Read after exit.
 - `agentui.WithInputTTY()` to request raw input for an `*os.File`.
 - `agentui.WithReportFocus()` to enable focus reports.
@@ -243,6 +243,12 @@ remaining bottom rows as the live layer. This keeps mouse scrolling and terminal
 selection on the terminal's own scrollback instead of an internal transcript
 viewport. Alternate screen applications do not write to native scrollback.
 
+To move a streamed reply into history, implement `ScrollbackModel`. Collect
+completed blocks in `Update` and remove them from the live view. Return those
+blocks once from `DrainScrollback() string`, joined with newlines. In normal
+screen mode the renderer drains the blocks before `View()` and writes them
+with the new prompt in one frame. Return `""` when the queue is empty.
+
 For explicit completed blocks, you can still return `Print` or `Println`:
 
 ```go
@@ -272,7 +278,7 @@ This repository also includes a Makefile:
 ```sh
 make check   # fmt, vet, test
 make ci      # vet, test, race
-make cross   # compile-test linux, macOS, and Windows targets
+make cross   # compile-test Linux, macOS, BSD and Windows targets
 make run     # run examples/minimal
 ```
 
@@ -290,16 +296,13 @@ application.
 
 ## Platform Support
 
-- Linux: raw input, bracketed paste, focus/mouse escape modes, and resize events
-  are implemented.
-- macOS: raw input and resize events are implemented with Darwin terminal
-  ioctls. Build coverage is checked for `darwin/amd64` and `darwin/arm64`.
+- Linux, macOS, FreeBSD, NetBSD and OpenBSD use `x/term` for raw input and
+  terminal size, `SIGWINCH` for resize events and an interruptible input poll.
 - Windows: modern consoles support raw VT input and ANSI output. AgentUI polls
   the visible console window every 150 ms for resize events and restores
   console modes on exit. Redirected streams keep their existing modes.
 
-Use `make cross` on a Unix-like host to compile-check Linux, macOS, and Windows
-targets.
+Use `make cross` on a Unix-like host to compile-check the supported targets.
 
 ## Versioning Notes
 

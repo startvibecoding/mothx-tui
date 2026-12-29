@@ -10,6 +10,15 @@ type Model interface {
 	View() string
 }
 
+// ScrollbackModel supplies completed blocks for the normal screen. Program
+// calls DrainScrollback on the UI loop just before View. Return an empty
+// string when nothing is ready. Otherwise the returned text is printed once
+// with a trailing newline, followed by the new live view in the same write.
+type ScrollbackModel interface {
+	Model
+	DrainScrollback() string
+}
+
 // WindowSizeMsg reports the current terminal size in cells.
 type WindowSizeMsg struct {
 	Width  int

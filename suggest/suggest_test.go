@@ -31,6 +31,37 @@ func TestSuggestFilterAndSelection(t *testing.T) {
 	}
 }
 
+func TestSuggestRefilterPreservesItemsAndEarlierModels(t *testing.T) {
+	all := New(40).SetItems([]Item{{Label: "/auth"}, {Label: "/help"}, {Label: "/mode"}}).Update("/")
+	filtered := all.Update("/mo")
+	if item, ok := filtered.Selected(); !ok || item.Label != "/mode" {
+		t.Fatalf("selected = %v, %v", item, ok)
+	}
+	for _, m := range []Model{all, filtered.Update("/"), filtered.Update("").Update("/au")} {
+		if item, ok := m.Selected(); !ok || item.Label != "/auth" {
+			t.Fatalf("lost the first command while filtering: %v, %v", item, ok)
+		}
+	}
+	if item, _ := filtered.Selected(); item.Label != "/mode" {
+		t.Fatalf("mutation of a previous selection: %v", item)
+	}
+}
+
+func TestSuggestNarrowView(t *testing.T) {
+	items := []Item{{Label: "目录/文件名"}, {Label: "目录/文件二"}}
+	for width, label := range map[int]string{4: "目", 9: "目录..."} {
+		view := New(width).SetMaxVisible(1).SetItems(items).Update("目").View()
+		if !strings.Contains(ansi.Strip(view), label) {
+			t.Fatalf("missing %q: %q", label, view)
+		}
+		for line := range strings.SplitSeq(view, "\n") {
+			if w := ansi.StringWidth(line); w > width {
+				t.Fatalf("row has width %d, want <= %d: %q", w, width, line)
+			}
+		}
+	}
+}
+
 func TestSuggestBareSlashShowsCommands(t *testing.T) {
 	m := New(30).SetItems([]Item{
 		{Label: "/mode", Value: "/mode "},

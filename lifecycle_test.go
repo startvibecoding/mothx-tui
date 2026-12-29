@@ -101,3 +101,46 @@ func TestSlowCommandForwardsResultOnce(t *testing.T) {
 		t.Fatal("lost delayed command result")
 	}
 }
+
+type fullQueueModel struct {
+	recordModel
+	program *Program
+	drained int
+	cmd     Cmd
+}
+
+func (m *fullQueueModel) Update(msg Msg) (Model, Cmd) {
+	if msg == "start" {
+		for range cap(m.program.msgs) {
+			m.program.Send("key")
+		}
+		return m, m.cmd
+	}
+	m.drained++
+	return m, nil
+}
+
+func TestUpdateCommandWithFullInputQueue(t *testing.T) {
+	for name, cmd := range map[string]Cmd{"quit": Quit, "sequence": Sequence(Println("done"), Quit)} {
+		t.Run(name, func(t *testing.T) {
+			m := &fullQueueModel{cmd: cmd}
+			p := NewProgram(m, WithInput(nil), WithOutput(io.Discard), WithoutRenderer())
+			m.program = p
+			p.Send("start")
+			done := make(chan error, 1)
+			go func() {
+				_, err := p.Run()
+				done <- err
+			}()
+			select {
+			case err := <-done:
+				if err != nil || m.drained != cap(p.msgs) {
+					t.Fatalf("processed %d inputs, err = %v", m.drained, err)
+				}
+			case <-time.After(time.Second):
+				p.close()
+				t.Fatal("command blocked the only reader of the input queue")
+			}
+		})
+	}
+}

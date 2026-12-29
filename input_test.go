@@ -139,6 +139,9 @@ func TestParseInputMouseWheel(t *testing.T) {
 
 func TestTerminalShortcutsAcrossReads(t *testing.T) {
 	for seq, want := range map[string]KeyType{
+		"\x1bOA": KeyUp, "\x1bOB": KeyDown, "\x1bOC": KeyRight, "\x1bOD": KeyLeft,
+		"\x1bOH": KeyHome, "\x1bOF": KeyEnd,
+		"\x1b[1;3C": KeyRight, "\x1b[1;3D": KeyLeft,
 		"\x1bOQ": KeyF2, "\x1b[[B": KeyF2, "\x1b[12~": KeyF2,
 		"\x1b[Z": KeyShiftTab, "\x1b[1;5D": KeyCtrlLeft, "\r": KeyEnter, "\n": KeyCtrlJ,
 	} {
@@ -151,6 +154,9 @@ func TestTerminalShortcutsAcrossReads(t *testing.T) {
 		msgs, rest := ParseInput([]byte(seq))
 		if len(msgs) != 1 || len(rest) != 0 || msgs[0].(KeyMsg).Type != want {
 			t.Fatalf("%q decoded as %v, rest %q", seq, msgs, rest)
+		}
+		if alt := seq == "\x1b[1;3C" || seq == "\x1b[1;3D"; msgs[0].(KeyMsg).Alt != alt {
+			t.Fatalf("%q lost modifier: %v", seq, msgs)
 		}
 	}
 }

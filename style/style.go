@@ -432,6 +432,9 @@ func JoinHorizontal(_ Position, blocks ...string) string {
 			}
 		}
 	}
+	// Each column has its own style stream. Close styles before padding or
+	// adjoining text, and resume them on the next row of the same column.
+	styles := make([]ansi.LineStyles, len(blocks))
 	out := make([]string, maxH)
 	for row := 0; row < maxH; row++ {
 		var b strings.Builder
@@ -439,8 +442,8 @@ func JoinHorizontal(_ Position, blocks ...string) string {
 			line := ""
 			if row < len(split[i]) {
 				line = split[i][row]
+				styles[i].WriteLine(&b, line)
 			}
-			b.WriteString(line)
 			if w := ansi.StringWidth(line); w < widths[i] {
 				b.WriteString(strings.Repeat(" ", widths[i]-w))
 			}

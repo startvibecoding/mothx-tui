@@ -165,33 +165,10 @@ func LooksLikeMarkdown(s string) bool {
 			return true
 		case strings.HasPrefix(trimmed, "|") && strings.Count(trimmed, "|") >= 2:
 			return true
-		case strings.Contains(trimmed, "**") || strings.Contains(trimmed, "__"):
+		// Both doubled delimiters and a pair around text trigger Markdown.
+		// They are ASCII, so scanning bytes also works for Unicode prose.
+		case strings.Count(trimmed, "*") >= 2 || strings.Count(trimmed, "_") >= 2:
 			return true
-		case hasMarkdownEmphasis(trimmed):
-			return true
-		}
-	}
-	return false
-}
-
-func hasMarkdownEmphasis(s string) bool {
-	return hasDelimitedMarkdownSpan(s, '*') || hasDelimitedMarkdownSpan(s, '_')
-}
-
-func hasDelimitedMarkdownSpan(s string, delim rune) bool {
-	runes := []rune(s)
-	for i := 0; i < len(runes); i++ {
-		if runes[i] != delim {
-			continue
-		}
-		if i+1 < len(runes) && runes[i+1] == delim {
-			i++
-			continue
-		}
-		for j := i + 1; j < len(runes); j++ {
-			if runes[j] == delim {
-				return j > i+1
-			}
 		}
 	}
 	return false
