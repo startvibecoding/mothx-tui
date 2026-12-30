@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-tui"
 )
 
 func TestManagerInsertExpandLargePaste(t *testing.T) {

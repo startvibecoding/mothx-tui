@@ -7,7 +7,7 @@ import (
 
 	"github.com/rivo/uniseg"
 
-	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-tui/ansi"
 )
 
 type buffer struct {

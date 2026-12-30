@@ -1,14 +1,14 @@
 GO ?= $(shell if command -v go >/dev/null 2>&1; then command -v go; elif [ -x /home/free/usr/go/bin/go ]; then printf /home/free/usr/go/bin/go; else printf go; fi)
 PKGS ?= ./...
 EXAMPLE ?= ./examples/minimal
-GOCACHE ?= /tmp/mothx-ui-go-build-cache
+GOCACHE ?= /tmp/mothx-tui-go-build-cache
 
 .DEFAULT_GOAL := help
 
 .PHONY: help fmt test vet race cross check ci run tidy clean
 
 help:
-	@printf "mothx-ui make targets:\n"
+	@printf "mothx-tui make targets:\n"
 	@printf "  make fmt     Format Go packages\n"
 	@printf "  make test    Run unit tests\n"
 	@printf "  make vet     Run go vet\n"

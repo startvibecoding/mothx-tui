@@ -3,7 +3,7 @@ package spinner
 import (
 	"time"
 
-	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-tui"
 )
 
 // TickMsg advances a spinner frame.

@@ -6,16 +6,16 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/ansi"
-	"github.com/startvibecoding/mothx-ui/editor"
-	"github.com/startvibecoding/mothx-ui/history"
-	"github.com/startvibecoding/mothx-ui/overlay"
-	"github.com/startvibecoding/mothx-ui/paste"
-	"github.com/startvibecoding/mothx-ui/renderutil"
-	"github.com/startvibecoding/mothx-ui/style"
-	"github.com/startvibecoding/mothx-ui/suggest"
-	"github.com/startvibecoding/mothx-ui/viewport"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/ansi"
+	"github.com/startvibecoding/mothx-tui/editor"
+	"github.com/startvibecoding/mothx-tui/history"
+	"github.com/startvibecoding/mothx-tui/overlay"
+	"github.com/startvibecoding/mothx-tui/paste"
+	"github.com/startvibecoding/mothx-tui/renderutil"
+	"github.com/startvibecoding/mothx-tui/style"
+	"github.com/startvibecoding/mothx-tui/suggest"
+	"github.com/startvibecoding/mothx-tui/viewport"
 )
 
 type app struct {
@@ -51,7 +51,7 @@ func newApp() *app {
 		history: history.New(200),
 		pastes:  paste.Default(),
 		messages: []string{
-			style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI minimal demo"),
+			style.New().Foreground(style.Color("86")).Bold(true).Render("MothX TUI minimal demo"),
 			style.New().Foreground(style.Color("240")).Render("Completed turns print to terminal scrollback. The managed view keeps only active content."),
 			style.New().Foreground(style.Color("240")).Render("Enter starts a live turn. Ctrl+P or /commit prints it to scrollback. Ctrl+C quits."),
 		},

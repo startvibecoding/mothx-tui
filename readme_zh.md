@@ -1,19 +1,19 @@
-# MothX UI
+# MothX TUI
 
 [English](README.md)
 
-MothX UI 是一个面向代码智能体终端界面的轻量 Go TUI 工具库。它提供类似
+MothX TUI 是一个面向代码智能体终端界面的轻量 Go TUI 工具库。它提供类似
 Bubble Tea 的运行时、ANSI 宽度/布局工具，以及一组适合聊天、执行日志、命令
 输入、弹窗和自动提示的组件；应用侧不需要依赖 Bubble Tea 或 Lip Gloss。
 
 安装模块后，在 Go 代码中使用根包名 `mothxui`。
 
 ```sh
-go get github.com/startvibecoding/mothx-ui
+go get github.com/startvibecoding/mothx-tui
 ```
 
 `renderutil` 包和 minimal 示例使用
-`github.com/startvibecoding/GoStreamingMarkdown` 以及 MothX UI 内部 ANSI
+`github.com/startvibecoding/GoStreamingMarkdown` 以及 MothX TUI 内部 ANSI
 helper，用于对齐 vibecoding TUI 当前的 Markdown 渲染和 ANSI 折行路径。
 
 ## 功能
@@ -38,9 +38,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/editor"
-	"github.com/startvibecoding/mothx-ui/style"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/editor"
+	"github.com/startvibecoding/mothx-tui/style"
 )
 
 type app struct {
@@ -51,7 +51,7 @@ type app struct {
 func newApp() *app {
 	return &app{
 		input: editor.New(80).SetPlaceholder("Type a message..."),
-		lines: []string{"MothX UI demo"},
+		lines: []string{"MothX TUI demo"},
 	}
 }
 
@@ -78,7 +78,7 @@ func (a *app) Update(msg mothxui.Msg) (mothxui.Model, mothxui.Cmd) {
 }
 
 func (a *app) View() string {
-	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI")
+	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX TUI")
 	return style.JoinVertical(header, strings.Join(a.lines, "\n"), a.input.View())
 }
 
@@ -272,7 +272,7 @@ TUI 逻辑建议优先写 model 级单元测试：
 ## 平台支持
 
 - Linux、macOS、FreeBSD、NetBSD 和 OpenBSD 使用 `x/term` 设置原始输入和读取窗口尺寸，通过 `SIGWINCH` 接收缩放事件。退出时会唤醒等待输入的轮询。
-- Windows 现代控制台支持原始 VT 输入和 ANSI 输出。MothX UI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
+- Windows 现代控制台支持原始 VT 输入和 ANSI 输出。MothX TUI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
 
 可在类 Unix 主机上运行 `make cross` 编译检查上述目标。
 
@@ -282,7 +282,7 @@ TUI 逻辑建议优先写 model 级单元测试：
 式固定版本：
 
 ```sh
-go get github.com/startvibecoding/mothx-ui@latest
+go get github.com/startvibecoding/mothx-tui@latest
 ```
 
 在稳定 `v1` tag 之前，升级前建议先查看变更记录或 diff。

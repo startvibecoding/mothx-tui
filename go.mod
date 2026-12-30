@@ -1,4 +1,4 @@
-module github.com/startvibecoding/mothx-ui
+module github.com/startvibecoding/mothx-tui
 
 go 1.26.1
 

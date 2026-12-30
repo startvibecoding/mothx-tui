@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/ansi"
 )
 
 func TestViewportFollowBottomAndScroll(t *testing.T) {

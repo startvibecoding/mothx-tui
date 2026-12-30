@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/ansi"
-	"github.com/startvibecoding/mothx-ui/style"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/ansi"
+	"github.com/startvibecoding/mothx-tui/style"
 )
 
 func TestOverlayScrollAndClose(t *testing.T) {

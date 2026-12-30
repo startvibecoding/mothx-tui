@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-tui"
 )
 
 const (

@@ -6,9 +6,9 @@ import (
 
 	"github.com/rivo/uniseg"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/ansi"
-	"github.com/startvibecoding/mothx-ui/style"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/ansi"
+	"github.com/startvibecoding/mothx-tui/style"
 )
 
 // SubmitMsg is returned when Enter submits the current input.

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-tui/ansi"
 )
 
 type programConfig struct {

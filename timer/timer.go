@@ -3,7 +3,7 @@ package timer
 import (
 	"time"
 
-	"github.com/startvibecoding/mothx-ui"
+	"github.com/startvibecoding/mothx-tui"
 )
 
 // TickMsg is emitted while a timer is running.

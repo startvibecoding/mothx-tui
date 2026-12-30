@@ -3,7 +3,7 @@ package renderutil
 import (
 	"strings"
 
-	"github.com/startvibecoding/mothx-ui/ansi"
+	"github.com/startvibecoding/mothx-tui/ansi"
 )
 
 const pathBreakpoints = "/"

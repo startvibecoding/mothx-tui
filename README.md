@@ -1,8 +1,8 @@
-# MothX UI
+# MothX TUI
 
 [中文文档](readme_zh.md)
 
-MothX UI is a compact Go TUI toolkit for code-agent style terminal
+MothX TUI is a compact Go TUI toolkit for code-agent style terminal
 applications. It gives you a Bubble Tea-like runtime, ANSI-aware layout helpers,
 and a focused set of widgets for chat/transcript UIs without requiring Bubble
 Tea or Lip Gloss in your application.
@@ -10,11 +10,11 @@ Tea or Lip Gloss in your application.
 Install the module and use `mothxui` as the root package name.
 
 ```sh
-go get github.com/startvibecoding/mothx-ui
+go get github.com/startvibecoding/mothx-tui
 ```
 
 `renderutil` and the minimal example use
-`github.com/startvibecoding/GoStreamingMarkdown` plus MothX UI's internal ANSI
+`github.com/startvibecoding/GoStreamingMarkdown` plus MothX TUI's internal ANSI
 helpers for Markdown rendering compatible with the vibecoding TUI path.
 
 ## Features
@@ -40,9 +40,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/startvibecoding/mothx-ui"
-	"github.com/startvibecoding/mothx-ui/editor"
-	"github.com/startvibecoding/mothx-ui/style"
+	"github.com/startvibecoding/mothx-tui"
+	"github.com/startvibecoding/mothx-tui/editor"
+	"github.com/startvibecoding/mothx-tui/style"
 )
 
 type app struct {
@@ -53,7 +53,7 @@ type app struct {
 func newApp() *app {
 	return &app{
 		input: editor.New(80).SetPlaceholder("Type a message..."),
-		lines: []string{"MothX UI demo"},
+		lines: []string{"MothX TUI demo"},
 	}
 }
 
@@ -80,7 +80,7 @@ func (a *app) Update(msg mothxui.Msg) (mothxui.Model, mothxui.Cmd) {
 }
 
 func (a *app) View() string {
-	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX UI")
+	header := style.New().Foreground(style.Color("86")).Bold(true).Render("MothX TUI")
 	return style.JoinVertical(header, strings.Join(a.lines, "\n"), a.input.View())
 }
 
@@ -298,7 +298,7 @@ application.
 
 - Linux, macOS, FreeBSD, NetBSD and OpenBSD use `x/term` for raw input and
   terminal size, `SIGWINCH` for resize events and an interruptible input poll.
-- Windows: modern consoles support raw VT input and ANSI output. MothX UI polls
+- Windows: modern consoles support raw VT input and ANSI output. MothX TUI polls
   the visible console window every 150 ms for resize events and restores
   console modes on exit. Redirected streams keep their existing modes.
 
@@ -310,7 +310,7 @@ This library is intended to be imported by other Go programs. Keep your
 dependency pinned with normal Go module versions once releases are tagged:
 
 ```sh
-go get github.com/startvibecoding/mothx-ui@latest
+go get github.com/startvibecoding/mothx-tui@latest
 ```
 
 Until a stable `v1` tag exists, review changelogs or diffs before upgrading.
