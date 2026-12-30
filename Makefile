@@ -40,6 +40,7 @@ cross:
 	GOCACHE=$(GOCACHE) GOOS=netbsd GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 	GOCACHE=$(GOCACHE) GOOS=openbsd GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
 	GOCACHE=$(GOCACHE) GOOS=windows GOARCH=amd64 $(GO) test -exec=/bin/true $(PKGS)
+	GOCACHE=$(GOCACHE) GOOS=windows GOARCH=arm64 $(GO) test -exec=/bin/true $(PKGS)
 
 check: fmt vet test
 

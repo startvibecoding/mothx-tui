@@ -133,6 +133,9 @@ type Program struct {
 	termH   int
 	autoTop int
 	autoLog string
+
+	cursorSource   func() (below, col int, ok bool)
+	cursor, parked cursorPosition
 }
 
 // NewProgram creates a Program for m.
@@ -202,6 +205,7 @@ func (p *Program) printLocked(s string, newline bool) {
 }
 
 func (p *Program) printBatchLocked(msgs []printMsg, repaint bool) {
+	p.unparkLocked()
 	p.clearLiveLocked()
 	for _, msg := range msgs {
 		p.frame.WriteString(terminalLineEndings(msg.text))
@@ -520,9 +524,14 @@ func (p *Program) render() {
 		completed = m.DrainScrollback()
 	}
 	view := p.model.View()
+	var cursor cursorPosition
+	if p.cursorSource != nil && !p.cfg.altScreen {
+		cursor.below, cursor.col, cursor.active = p.cursorSource()
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.last = view
+	p.cursor = cursor
 	if completed != "" {
 		// Println restores p.last. Install this frame first so the retired
 		// live rows cannot push the committed text off the screen.
@@ -547,9 +556,10 @@ func (p *Program) renderLocked(view string) {
 	} else {
 		commit, live := p.splitNormalView(view)
 		if commit == "" && p.live != "" && p.live == live {
-			p.live = live
+			p.parkLocked()
 			return
 		}
+		p.unparkLocked()
 		p.frame.WriteString("\x1b[?25l\x1b[?7l")
 		if commit != "" {
 			p.clearLiveLocked()
@@ -560,6 +570,7 @@ func (p *Program) renderLocked(view string) {
 		}
 		p.live = live
 		p.frame.WriteString("\x1b[0m\x1b[?7h")
+		p.parkLocked()
 		return
 	}
 }
@@ -679,15 +690,11 @@ func (p *Program) repaintLiveLocked(view string) {
 	if len(lines) > maxH {
 		maxH = len(lines)
 	}
-	restoreCursor := false
+
 	for i := 0; i < maxH; i++ {
 		p.frame.WriteString("\r")
 		if i < len(lines) {
 			p.repaintLineLocked(lines[i])
-			if i == len(lines)-1 && oldH > len(lines) {
-				p.frame.WriteString("\x1b[s")
-				restoreCursor = true
-			}
 		} else {
 			p.frame.WriteString("\x1b[2K")
 		}
@@ -699,8 +706,9 @@ func (p *Program) repaintLiveLocked(view string) {
 			}
 		}
 	}
-	if restoreCursor {
-		p.frame.WriteString("\x1b[u")
+	if oldH > len(lines) {
+		// CSI s/u depends on terminal mode. The erased rows have a known height.
+		fmt.Fprintf(&p.frame, "\x1b[%dA", oldH-len(lines))
 	}
 	p.liveH = len(lines)
 }
@@ -829,6 +837,8 @@ func (p *Program) exitTerminalModes() {
 	if p.cfg.output == nil {
 		return
 	}
+	p.unparkLocked()
+	p.flushFrameLocked()
 	if p.cfg.bracketedPaste {
 		fmt.Fprint(p.cfg.output, "\x1b[?2004l")
 	}

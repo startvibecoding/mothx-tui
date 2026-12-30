@@ -271,6 +271,8 @@ TUI 逻辑建议优先写 model 级单元测试：
 
 ## 平台支持
 
+在 `Run` 前调用 `Program.SetCursorSource`，可让普通屏幕下的输入法候选窗跟随光标。每次 `View` 后，回调返回光标下方的行数、从零开始的终端单元格列号及焦点状态。将终端文件直接传给 `WithOutput`，以便程序监听窗口变化并设置控制台模式。
+
 - Linux、macOS、FreeBSD、NetBSD 和 OpenBSD 使用 `x/term` 设置原始输入和读取窗口尺寸，通过 `SIGWINCH` 接收缩放事件。退出时会唤醒等待输入的轮询。
 - Windows 现代控制台支持原始 VT 输入和 ANSI 输出。MothX TUI 每 150 毫秒检查可见窗口大小，退出时恢复原控制台模式。重定向的流保留原有模式。
 

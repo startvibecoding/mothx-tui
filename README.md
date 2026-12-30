@@ -296,6 +296,8 @@ application.
 
 ## Platform Support
 
+Call `Program.SetCursorSource` before `Run` to position IME candidates on the normal screen. After each `View`, return the number of rows below the caret, its zero-based terminal cell column and a focus flag. Pass the terminal file directly to `WithOutput` so the program can detect resizes and configure console modes.
+
 - Linux, macOS, FreeBSD, NetBSD and OpenBSD use `x/term` for raw input and
   terminal size, `SIGWINCH` for resize events and an interruptible input poll.
 - Windows: modern consoles support raw VT input and ANSI output. MothX TUI polls

@@ -420,7 +420,7 @@ func TestNormalRendererClearsStaleLinesAfterShrink(t *testing.T) {
 	p.render()
 
 	got := out.String()
-	if !strings.Contains(got, "one\x1b[K\x1b[1B\rtwo\x1b[K\x1b[s\x1b[1B\r\x1b[2K\x1b[u") {
+	if !strings.Contains(got, "one\x1b[K\x1b[1B\rtwo\x1b[K\x1b[1B\r\x1b[2K\x1b[1A") {
 		t.Fatalf("shrinking live repaint should clear stale bottom rows and restore cursor: %q", got)
 	}
 	if p.liveH != 2 {
